@@ -3,6 +3,7 @@ import {
     ChevronLeft,
     ChevronRight,
     ClipboardCopy,
+    ImageDown,
     Loader2,
     RotateCcw,
     Send,
@@ -26,6 +27,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { useWhatsAppShare } from '@/hooks/use-whatsapp-share';
 import { formatDate, formatPercent } from '@/lib/format';
+import { drawSummaryImage, shareSummaryImage } from '@/lib/p2h-summary-image';
 import { cn } from '@/lib/utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -50,6 +52,7 @@ interface UnitSummary {
     no_lambung: string | null;
     kondisi: 'layak' | 'temuan' | 'tidak_layak';
     kondisi_akhir: string | null;
+    bd_hari?: number | null;
     entries: { driver: string | null; shift: string | null }[];
     findings: Finding[];
 }
@@ -70,8 +73,18 @@ interface Digest {
         tidak_ready: number;
     };
     units: UnitSummary[];
+    jenis_unit?: string | null;
     belum_p2h?: Record<string, string[]>;
-    tidak_ready?: Record<string, { no_unit: string; status: string }[]>;
+    belum_p2h_hari?: Record<string, Record<string, number | null>>;
+    tidak_ready?: Record<
+        string,
+        {
+            no_unit: string;
+            status: string;
+            hari?: number | null;
+            keterangan?: string | null;
+        }[]
+    >;
     pa?: Record<string, { pa: number | null; total: number; bd: number }>;
 }
 
@@ -96,7 +109,6 @@ interface AiResponse {
     fallback: boolean;
     message?: string;
 }
-
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
@@ -180,6 +192,127 @@ export default function DailySummary({
     const tidakReady = digest.tidak_ready?.[day] ?? [];
     const bdUnits = digest.units.filter((u) => u.kondisi === 'tidak_layak');
 
+    // Gambar ringkasan untuk grup WA — data hari yang dipilih (hari terakhir bila rentang)
+    const handleShareImage = async () => {
+        const natural = (a: string, b: string) =>
+            a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
+        const dayUnits = digest.units.filter((u) => u.tanggal === day);
+        const dayBd = dayUnits.filter((u) => u.kondisi === 'tidak_layak');
+        const belumHari = digest.belum_p2h_hari?.[day] ?? {};
+        const jenis =
+            digest.jenis_unit === 'Light Vehicle'
+                ? 'LV'
+                : (digest.jenis_unit ?? 'UNIT');
+        const bdTotal = dayBd.length + tidakReady.length;
+        const temuanCount = dayUnits.filter(
+            (u) => u.kondisi !== 'tidak_layak' && u.findings.length > 0,
+        ).length;
+
+        const canvas = await drawSummaryImage({
+            title: `Daily Report P2H ${jenis}`,
+            meta: [
+                formatDate(new Date(`${day}T00:00:00`), { withDay: true }),
+                digest.site ? `Site ${digest.site}` : null,
+            ]
+                .filter(Boolean)
+                .join(' · '),
+            caption: `${belum.length} unit belum P2H · ${bdTotal} unit BD · ${temuanCount} unit ada temuan`,
+            kpis: [
+                {
+                    label: 'P2H masuk',
+                    icon: 'check',
+                    value: String(dayUnits.length),
+                    unit: `/ ${wajib}`,
+                    sub:
+                        pct === null
+                            ? 'Tidak ada unit wajib'
+                            : `${formatPercent(pct)} unit wajib`,
+                },
+                {
+                    label: 'Belum P2H',
+                    icon: 'clock',
+                    value: String(belum.length),
+                    sub:
+                        belum.length > 0
+                            ? 'unit Ready belum diperiksa'
+                            : 'Semua unit sudah P2H',
+                    subTone: belum.length > 0 ? 'warning' : 'muted',
+                },
+                {
+                    label: 'Ada temuan',
+                    icon: 'alert',
+                    value: String(temuanCount),
+                    sub:
+                        temuanCount > 0
+                            ? 'unit perlu tindak lanjut'
+                            : 'Tidak ada',
+                    subTone: temuanCount > 0 ? 'warning' : 'muted',
+                },
+                {
+                    label: 'Unit BD',
+                    icon: 'x',
+                    value: String(bdTotal),
+                    tone: bdTotal > 0 ? 'danger' : 'default',
+                    sub: pa !== null ? `PA ${formatPercent(pa)}` : 'Tidak ada',
+                    subTone: 'muted',
+                },
+            ],
+            sudah: dayUnits
+                .filter((u) => u.kondisi !== 'tidak_layak')
+                .map((u) => ({
+                    no_unit: u.no_unit,
+                    temuan: u.findings.some((f) => f.kode_bahaya === 'AA')
+                        ? ('AA' as const)
+                        : u.findings.length > 0
+                          ? ('temuan' as const)
+                          : null,
+                }))
+                .sort((a, b) => natural(a.no_unit, b.no_unit)),
+            belum: [...belum].sort(natural).map((no) => ({
+                no_unit: no,
+                hari: no in belumHari ? belumHari[no] : 1,
+            })),
+            bd: [
+                ...dayBd.map((u) => ({
+                    no_unit: u.no_unit,
+                    status: 'BD',
+                    hari: u.bd_hari ?? 0,
+                    penyebab:
+                        u.findings
+                            .map((f) => f.item)
+                            .filter(Boolean)
+                            .join(', ') || 'Hasil P2H: BD',
+                })),
+                ...tidakReady.map((t) => ({
+                    no_unit: t.no_unit,
+                    status: t.status,
+                    hari: t.hari ?? null,
+                    penyebab: t.keterangan ?? null,
+                })),
+            ].sort(
+                (a, b) =>
+                    (b.hari ?? -1) - (a.hari ?? -1) ||
+                    natural(a.no_unit, b.no_unit),
+            ),
+            footer: `Dibuat dari PIMS · ${new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`,
+        });
+
+        try {
+            const result = await shareSummaryImage(
+                canvas,
+                `ringkasan-p2h-${jenis.toLowerCase()}-${day}.png`,
+            );
+
+            if (result === 'downloaded') {
+                toast.success('Gambar diunduh', {
+                    description: 'Kirim gambar ke grup WhatsApp.',
+                });
+            }
+        } catch {
+            toast.error('Gagal membuat gambar');
+        }
+    };
+
     const actions: {
         tone: 'danger' | 'warning';
         label: React.ReactNode;
@@ -191,8 +324,10 @@ export default function DailySummary({
             label: (
                 <>
                     <b className="font-semibold">{u.no_unit}</b> Tidak Layak ·{' '}
-                    {u.findings.map((f) => f.item).filter(Boolean).join(', ') ||
-                        'item kritis'}
+                    {u.findings
+                        .map((f) => f.item)
+                        .filter(Boolean)
+                        .join(', ') || 'item kritis'}
                 </>
             ),
             href: '/downtime',
@@ -204,8 +339,8 @@ export default function DailySummary({
                 tone: 'warning' as const,
                 label: (
                     <>
-                        <b className="font-semibold">{t.no_unit}</b> tidak
-                        Ready · {t.status}
+                        <b className="font-semibold">{t.no_unit}</b> tidak Ready
+                        · {t.status}
                     </>
                 ),
                 href: '/downtime',
@@ -251,14 +386,20 @@ export default function DailySummary({
         {
             label: 'P2H masuk',
             value: `${s.sudah_p2h} / ${wajib}`,
-            sub: pct === null ? 'tidak ada unit wajib' : `${formatPercent(pct)} unit wajib`,
+            sub:
+                pct === null
+                    ? 'tidak ada unit wajib'
+                    : `${formatPercent(pct)} unit wajib`,
             tone: 'default' as const,
         },
         {
             label: 'Layak / tidak layak',
             value: `${s.sudah_p2h - s.unit_tidak_layak} / ${s.unit_tidak_layak}`,
             sub: 'tidak layak otomatis BD',
-            tone: s.unit_tidak_layak > 0 ? ('danger' as const) : ('default' as const),
+            tone:
+                s.unit_tidak_layak > 0
+                    ? ('danger' as const)
+                    : ('default' as const),
         },
         {
             label: 'Belum P2H',
@@ -270,7 +411,10 @@ export default function DailySummary({
             label: 'PA armada',
             value: formatPercent(pa),
             sub: 'target 90%',
-            tone: pa !== null && pa < 90 ? ('danger' as const) : ('default' as const),
+            tone:
+                pa !== null && pa < 90
+                    ? ('danger' as const)
+                    : ('default' as const),
         },
         {
             label: 'Temuan baru / open',
@@ -282,7 +426,10 @@ export default function DailySummary({
             label: 'Lewat tenggat',
             value: String(s.temuan_overdue),
             sub: 'temuan open',
-            tone: s.temuan_overdue > 0 ? ('danger' as const) : ('default' as const),
+            tone:
+                s.temuan_overdue > 0
+                    ? ('danger' as const)
+                    : ('default' as const),
         },
     ];
 
@@ -301,14 +448,21 @@ export default function DailySummary({
                             <Select
                                 value={filters.jenis_unit ?? 'all'}
                                 onValueChange={(v) =>
-                                    applyFilter({ jenis_unit: v === 'all' ? null : v })
+                                    applyFilter({
+                                        jenis_unit: v === 'all' ? null : v,
+                                    })
                                 }
                             >
-                                <SelectTrigger aria-label="Jenis unit" className="h-10 w-40">
+                                <SelectTrigger
+                                    aria-label="Jenis unit"
+                                    className="h-10 w-40"
+                                >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="all">Semua unit</SelectItem>
+                                    <SelectItem value="all">
+                                        Semua unit
+                                    </SelectItem>
                                     {jenisOptions.map((j) => (
                                         <SelectItem key={j} value={j}>
                                             {j}
@@ -318,18 +472,33 @@ export default function DailySummary({
                             </Select>
                             {sites.length > 1 && (
                                 <Select
-                                    value={filters.site_id ? String(filters.site_id) : 'all'}
+                                    value={
+                                        filters.site_id
+                                            ? String(filters.site_id)
+                                            : 'all'
+                                    }
                                     onValueChange={(v) =>
-                                        applyFilter({ site_id: v === 'all' ? null : Number(v) })
+                                        applyFilter({
+                                            site_id:
+                                                v === 'all' ? null : Number(v),
+                                        })
                                     }
                                 >
-                                    <SelectTrigger aria-label="Site" className="h-10 w-40">
+                                    <SelectTrigger
+                                        aria-label="Site"
+                                        className="h-10 w-40"
+                                    >
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">Semua site</SelectItem>
+                                        <SelectItem value="all">
+                                            Semua site
+                                        </SelectItem>
                                         {sites.map((site) => (
-                                            <SelectItem key={site.id} value={String(site.id)}>
+                                            <SelectItem
+                                                key={site.id}
+                                                value={String(site.id)}
+                                            >
                                                 {site.name}
                                             </SelectItem>
                                         ))}
@@ -348,7 +517,10 @@ export default function DailySummary({
                                 <label className="relative px-2 text-sm font-semibold whitespace-nowrap">
                                     {digest.multi_hari
                                         ? digest.tanggal_label
-                                        : formatDate(new Date(`${day}T00:00:00`), { withDay: true })}
+                                        : formatDate(
+                                              new Date(`${day}T00:00:00`),
+                                              { withDay: true },
+                                          )}
                                     <input
                                         type="date"
                                         value={day}
@@ -356,7 +528,10 @@ export default function DailySummary({
                                         aria-label="Pilih tanggal"
                                         onChange={(e) =>
                                             e.target.value &&
-                                            applyFilter({ start: e.target.value, end: e.target.value })
+                                            applyFilter({
+                                                start: e.target.value,
+                                                end: e.target.value,
+                                            })
                                         }
                                         className="absolute inset-0 cursor-pointer opacity-0"
                                     />
@@ -390,8 +565,10 @@ export default function DailySummary({
                             ))}
                         </div>
 
-                        <section className="rounded-xl bg-card shadow-sm p-4 lg:p-5">
-                            <h2 className="text-[15px] font-semibold">Perlu tindakan</h2>
+                        <section className="rounded-xl bg-card p-4 shadow-sm lg:p-5">
+                            <h2 className="text-[15px] font-semibold">
+                                Perlu tindakan
+                            </h2>
                             {actions.length === 0 ? (
                                 <p className="mt-2 text-sm text-muted-foreground">
                                     Tidak ada yang perlu ditindaklanjuti.
@@ -407,11 +584,15 @@ export default function DailySummary({
                                                 <span
                                                     className={cn(
                                                         'size-2 shrink-0 rounded-full',
-                                                        a.tone === 'danger' ? 'bg-danger' : 'bg-warning',
+                                                        a.tone === 'danger'
+                                                            ? 'bg-danger'
+                                                            : 'bg-warning',
                                                     )}
                                                     aria-hidden
                                                 />
-                                                <span className="min-w-0 flex-1">{a.label}</span>
+                                                <span className="min-w-0 flex-1">
+                                                    {a.label}
+                                                </span>
                                                 <span className="shrink-0 text-[13px] text-muted-foreground">
                                                     {a.cta} ›
                                                 </span>
@@ -422,7 +603,7 @@ export default function DailySummary({
                             )}
                         </section>
 
-                        <section className="rounded-xl bg-card shadow-sm p-4 lg:p-5">
+                        <section className="rounded-xl bg-card p-4 shadow-sm lg:p-5">
                             <h2 className="flex items-center gap-2 text-[15px] font-semibold">
                                 <Sparkles className="size-4" aria-hidden />
                                 Ringkasan AI
@@ -437,7 +618,9 @@ export default function DailySummary({
                                     disabled={!aiEnabled || http.processing}
                                     onClick={handleAi}
                                 >
-                                    {http.processing && <Loader2 className="animate-spin" />}
+                                    {http.processing && (
+                                        <Loader2 className="animate-spin" />
+                                    )}
                                     {http.processing
                                         ? 'Merapikan…'
                                         : source === 'ai'
@@ -459,7 +642,8 @@ export default function DailySummary({
                             </div>
                             {!aiEnabled && (
                                 <p className="mt-2 text-xs text-muted-foreground">
-                                    AI nonaktif — isi GEMINI_API_KEY (Google AI Studio) untuk mengaktifkan.
+                                    AI nonaktif — isi GEMINI_API_KEY (Google AI
+                                    Studio) untuk mengaktifkan.
                                 </p>
                             )}
                         </section>
@@ -468,7 +652,9 @@ export default function DailySummary({
                     {/* Teks WhatsApp — panel kanan sticky */}
                     <aside className="h-fit overflow-hidden rounded-xl bg-card shadow-sm lg:sticky lg:top-6">
                         <div className="flex items-baseline justify-between gap-2 px-4 pt-4">
-                            <h2 className="text-[15px] font-semibold">Teks untuk WhatsApp</h2>
+                            <h2 className="text-[15px] font-semibold">
+                                Teks untuk WhatsApp
+                            </h2>
                             <span className="text-xs text-muted-foreground tnum">
                                 {text.length} karakter
                             </span>
@@ -492,8 +678,22 @@ export default function DailySummary({
                                     Buka WhatsApp
                                 </Button>
                             </div>
+                            <Button
+                                variant="secondary"
+                                className="w-full"
+                                onClick={handleShareImage}
+                            >
+                                <ImageDown />
+                                Bagikan gambar
+                            </Button>
                             <p className="text-xs text-muted-foreground">
-                                Membuka wa.me dengan teks terisi. Anda yang memilih grup dan menekan kirim.
+                                Gambar berisi ringkasan + tabel Sudah/Belum P2H
+                                dan unit BD. Di HP langsung ke menu bagikan; di
+                                laptop gambar diunduh.
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                                Membuka wa.me dengan teks terisi. Anda yang
+                                memilih grup dan menekan kirim.
                             </p>
                         </div>
                     </aside>
