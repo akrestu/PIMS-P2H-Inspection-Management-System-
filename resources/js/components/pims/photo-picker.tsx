@@ -57,7 +57,7 @@ export function PhotoPicker({
     };
 
     const btn = cn(
-        'flex press cursor-pointer items-center justify-center gap-2 rounded-[12px] border-(length:--bw) border-dashed border-input text-sm font-medium text-foreground hover:bg-muted',
+        'flex press cursor-pointer items-center justify-center gap-2 rounded-[12px] border-(length:--bw) border-border bg-card text-sm font-semibold text-foreground shadow-xs hover:bg-muted',
         compact ? 'h-11 px-4' : 'h-12',
         processing && 'pointer-events-none opacity-40',
     );

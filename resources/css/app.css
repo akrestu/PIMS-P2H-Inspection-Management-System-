@@ -214,6 +214,8 @@
 /* Isian yang diletakkan langsung di atas latar --background (bukan di kartu), mis. form P2H:
    --input-fill hampir sama dengan --background, jadi pakai bg-card + garis --border agar terlihat.
    Fokus & invalid tetap memakai gaya bawaan. */
+/* Di layer utilities agar menang dari !important milik utility `field` (layer). */
+@layer utilities {
 .form-on-bg :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"], .field):not(:focus-visible):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]):not(:disabled) {
   background: var(--card) !important;
   border-color: var(--border) !important;
@@ -224,6 +226,7 @@
   border-color: var(--border);
 }
 .form-on-bg [data-slot="segmented"] [aria-checked="false"] { color: var(--foreground); }
+}
 
 @keyframes pims-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pims-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
