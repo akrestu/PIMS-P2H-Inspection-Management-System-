@@ -64,7 +64,7 @@ class DailyP2hDigest
         $activeUnits = Unit::active()->where($unitScope)->orderBy('no_unit')->get(['id', 'no_unit']);
         $downtimes = UnitDowntimeLog::whereIn('unit_id', $activeUnits->pluck('id'))
             ->inRange($start->toDateString(), $end->toDateString())
-            ->get(['unit_id', 'tipe', 'jam_mulai', 'jam_selesai', 'keterangan', 'opened_by_entry_id', 'progress'])
+            ->get(['unit_id', 'tipe', 'jam_mulai', 'jam_selesai', 'keterangan', 'opened_by_entry_id', 'progress', 'progress_status', 'progress_updated_at'])
             ->groupBy('unit_id');
 
         // Penyebab BD otomatis: item Tidak Layak + alasan pada P2H yang membuka downtime
@@ -103,6 +103,8 @@ class DailyP2hDigest
                 'bd_sejak' => $downtime?->jam_mulai->toDateTimeString(),
                 'bd_hari' => $downtime ? self::daysSince($downtime, $session->tanggal) : null,
                 'bd_progress' => filled($downtime?->progress) ? trim($downtime->progress) : null,
+                'bd_progress_status' => $downtime ? ($downtime->progress_status?->value ?? 'belum') : null,
+                'bd_progress_updated_at' => $downtime?->progress_updated_at?->toDateTimeString(),
                 'keputusan' => [
                     'final' => $latest?->kondisi_akhir,
                     'rekomendasi_sistem' => $recommended,
@@ -161,6 +163,8 @@ class DailyP2hDigest
                         'hari' => self::daysSince($log, $day),
                         'keterangan' => self::downtimeNote($log, $bdCauses),
                         'progress' => filled($log->progress) ? trim($log->progress) : null,
+                        'progress_status' => $log->progress_status?->value ?? 'belum',
+                        'progress_updated_at' => $log->progress_updated_at?->toDateTimeString(),
                     ];
                 } else {
                     $belumP2h[$date][] = $unit->no_unit;

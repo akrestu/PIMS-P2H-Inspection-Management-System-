@@ -15,11 +15,25 @@ export interface SummaryImageUnit {
     hari?: number | null;
 }
 
+export type DowntimeProgressStatus =
+    | 'belum'
+    | 'dikerjakan'
+    | 'menunggu_part'
+    | 'selesai';
+
 export interface SummaryImageBd {
     no_unit: string;
     status: string;
     hari: number | null;
     penyebab: string | null;
+    /** Status progress perbaikan (App\Enums\DowntimeProgress); null = belum */
+    progress_status?: DowntimeProgressStatus | null;
+    /** Catatan progress terakhir */
+    progress?: string | null;
+    /** Hari sejak progress terakhir diupdate; null = belum pernah */
+    update_hari?: number | null;
+    /** Sedang dikerjakan/menunggu part tapi tidak ada update > batas hari */
+    stale?: boolean;
 }
 
 export interface SummaryImageKpi {
@@ -97,7 +111,51 @@ const T = {
     cCritical: '#7A1C14',
     cNeutral: '#B9B2A3',
     track: '#EFEBE3',
+    info: '#1D4F91',
+    infoSoft: '#E3ECF8',
+    cInfo: '#3A78C9',
 };
+
+/** Warna & label badge status progress perbaikan BD */
+const PROGRESS: Record<
+    DowntimeProgressStatus,
+    { label: string; short: string; soft: string; fg: string; dot: string }
+> = {
+    belum: {
+        label: 'Belum dikerjakan',
+        short: 'belum',
+        soft: T.dangerSoft,
+        fg: T.danger,
+        dot: T.cDanger,
+    },
+    dikerjakan: {
+        label: 'Dikerjakan',
+        short: 'dikerjakan',
+        soft: T.infoSoft,
+        fg: T.info,
+        dot: T.cInfo,
+    },
+    menunggu_part: {
+        label: 'Menunggu part',
+        short: 'menunggu part',
+        soft: T.warningSoft,
+        fg: T.warning,
+        dot: T.cWarning,
+    },
+    selesai: {
+        label: 'Selesai perbaikan',
+        short: 'selesai',
+        soft: T.successSoft,
+        fg: T.success,
+        dot: T.cSuccess,
+    },
+};
+const PROGRESS_ORDER: DowntimeProgressStatus[] = [
+    'belum',
+    'dikerjakan',
+    'menunggu_part',
+    'selesai',
+];
 
 const FONT =
     '"Plus Jakarta Sans Variable", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif';
@@ -117,7 +175,7 @@ const TITLE_H = 66; // tinggi judul kartu sampai isi
 const CHIP_COLS = 6;
 const CHIP_H = 46;
 const CHIP_GAP = 10;
-const BD_ROW = 74;
+const BD_ROW = 104;
 const KRITIS_ROW = 56;
 const KRITIS_MAX = 8;
 const PA_ROW = 72;
@@ -488,6 +546,29 @@ export async function drawSummaryImage(
         T.dangerSoft,
         T.danger,
     );
+    // Rekap status progress di kanan judul
+    {
+        const counts = PROGRESS_ORDER.map((k) => ({
+            k,
+            n: data.bd.filter((b) => (b.progress_status ?? 'belum') === k)
+                .length,
+        })).filter((c) => c.n > 0);
+        let rx = PAD + INNER - CP;
+        ctx.textAlign = 'right';
+        [...counts].reverse().forEach((c) => {
+            const meta = PROGRESS[c.k];
+            const label = `${c.n} ${meta.short}`;
+            ctx.font = f(14, 700);
+            const w = ctx.measureText(label).width + 20;
+            ctx.fillStyle = meta.soft;
+            rr(ctx, rx - w, y + 24, w, 28, 14);
+            ctx.fill();
+            ctx.fillStyle = meta.fg;
+            ctx.fillText(label, rx - 10, y + 39);
+            rx -= w + 8;
+        });
+        ctx.textAlign = 'left';
+    }
     {
         let ry = y + TITLE_H;
 
@@ -496,24 +577,50 @@ export async function drawSummaryImage(
         }
 
         const maxHari = Math.max(1, ...data.bd.map((b) => b.hari ?? 30));
-        const nameW = 250;
+        const leftW = 560;
         const valW = 90;
-        const barX = PAD + CP + nameW;
-        const barW = INNER - CP * 2 - nameW - valW;
-        data.bd.forEach((b) => {
+        const barX = PAD + CP + leftW;
+        const barW = INNER - CP * 2 - leftW - valW;
+        data.bd.forEach((b, i) => {
+            if (i > 0) {
+                ctx.fillStyle = T.border;
+                ctx.fillRect(PAD + CP, ry - 12, INNER - CP * 2, 1);
+            }
+
+            // Baris 1: unit · tipe · status progress · tanda tidak ada update
+            let lx = PAD + CP;
             ctx.fillStyle = T.foreground;
             ctx.font = f(18, 800);
-            const name = fit(ctx, b.no_unit, nameW - 110);
-            ctx.fillText(name, PAD + CP, ry + 14);
-            const nw = ctx.measureText(name).width;
-            ctx.font = f(14, 700);
-            pill(
-                ctx,
-                PAD + CP + nw + 8,
-                ry + 14,
-                fit(ctx, b.status, nameW - nw - 44),
-                T.danger,
-            );
+            const name = fit(ctx, b.no_unit, 150);
+            ctx.fillText(name, lx, ry + 14);
+            lx += ctx.measureText(name).width + 10;
+            lx += pill(ctx, lx, ry + 14, fit(ctx, b.status, 120), T.danger) + 8;
+            const meta = PROGRESS[b.progress_status ?? 'belum'];
+            lx +=
+                softPill(
+                    ctx,
+                    lx,
+                    ry + 14,
+                    meta.label,
+                    meta.soft,
+                    meta.fg,
+                    meta.dot,
+                ) + 8;
+
+            if (b.stale) {
+                softPill(
+                    ctx,
+                    lx,
+                    ry + 14,
+                    b.update_hari === null || b.update_hari === undefined
+                        ? 'Tidak ada update'
+                        : `Tidak ada update ${b.update_hari} hr`,
+                    '#FFFFFF',
+                    T.danger,
+                    null,
+                    T.danger,
+                );
+            }
 
             const hari = b.hari ?? maxHari;
             const color =
@@ -544,12 +651,37 @@ export async function drawSummaryImage(
                 ry + 14,
             );
             ctx.textAlign = 'left';
+
+            // Baris 2: penyebab
             ctx.fillStyle = T.mutedForeground;
             ctx.font = f(14, 500);
             ctx.fillText(
                 fit(ctx, b.penyebab || 'Penyebab belum diisi', INNER - CP * 2),
                 PAD + CP,
                 ry + 44,
+            );
+
+            // Baris 3: catatan progress + kapan diupdate
+            const upd =
+                b.update_hari === null || b.update_hari === undefined
+                    ? ''
+                    : b.update_hari === 0
+                      ? ' · update hari ini'
+                      : ` · update ${b.update_hari} hr lalu`;
+            ctx.font = f(14, 700);
+            ctx.fillStyle = meta.fg;
+            ctx.fillText('Progress:', PAD + CP, ry + 70);
+            const pw = ctx.measureText('Progress: ').width;
+            ctx.font = f(14, 500);
+            ctx.fillStyle = b.progress ? T.foreground : T.mutedForeground;
+            ctx.fillText(
+                fit(
+                    ctx,
+                    (b.progress || 'Belum ada catatan') + upd,
+                    INNER - CP * 2 - pw,
+                ),
+                PAD + CP + pw,
+                ry + 70,
             );
             ry += BD_ROW;
         });
@@ -808,6 +940,43 @@ function emptyText(
     ctx.fillStyle = T.mutedForeground;
     ctx.font = f(17, 500);
     ctx.fillText(text, x, mid);
+}
+
+/** Pill lembut dengan titik warna (dot) dan garis tepi opsional; mengembalikan lebarnya. */
+function softPill(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    mid: number,
+    label: string,
+    bg: string,
+    fg: string,
+    dot: string | null,
+    stroke?: string,
+): number {
+    ctx.font = f(14, 700);
+    const pad = dot ? 28 : 12;
+    const w = ctx.measureText(label).width + pad + 12;
+    ctx.fillStyle = bg;
+    rr(ctx, x, mid - 14, w, 28, 14);
+    ctx.fill();
+
+    if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    }
+
+    if (dot) {
+        ctx.fillStyle = dot;
+        ctx.beginPath();
+        ctx.arc(x + 15, mid, 5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.fillStyle = fg;
+    ctx.fillText(label, x + pad, mid + 1);
+
+    return w;
 }
 
 function formatNum(v: number): string {

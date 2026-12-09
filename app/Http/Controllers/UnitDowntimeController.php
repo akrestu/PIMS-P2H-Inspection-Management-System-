@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\DowntimeProgress;
 use App\Http\Controllers\Concerns\SortsTable;
 use App\Models\Unit;
 use App\Models\UnitDowntimeLog;
@@ -80,6 +81,7 @@ class UnitDowntimeController extends Controller
                 'duration_hours' => $log->duration_hours,
                 'keterangan' => $log->keterangan,
                 'progress' => $log->progress,
+                'progress_status' => $log->progress_status?->value,
                 'progress_updated_at' => $log->progress_updated_at?->format('Y-m-d H:i'),
                 'created_by' => $log->creator?->name,
             ]),
@@ -127,6 +129,7 @@ class UnitDowntimeController extends Controller
                 'duration_hours' => $log->duration_hours,
                 'keterangan' => $log->keterangan,
                 'progress' => $log->progress,
+                'progress_status' => $log->progress_status?->value,
                 'progress_updated_at' => $log->progress_updated_at?->format('Y-m-d H:i'),
                 'created_by' => $log->creator?->name,
                 'otomatis' => $log->opened_by_entry_id !== null,
@@ -169,6 +172,7 @@ class UnitDowntimeController extends Controller
             'jam_selesai' => ['nullable', 'date', 'after:jam_mulai'],
             'keterangan' => ['nullable', 'string', 'max:500'],
             'progress' => ['nullable', 'string', 'max:500'],
+            'progress_status' => ['nullable', Rule::enum(DowntimeProgress::class)],
         ]);
 
         $created = DB::transaction(function () use ($data, $request): bool {
@@ -208,6 +212,7 @@ class UnitDowntimeController extends Controller
             'jam_selesai' => ['nullable', 'date', 'after:jam_mulai'],
             'keterangan' => ['nullable', 'string', 'max:500'],
             'progress' => ['nullable', 'string', 'max:500'],
+            'progress_status' => ['nullable', Rule::enum(DowntimeProgress::class)],
         ]);
 
         $updated = DB::transaction(function () use ($data, $log): bool {

@@ -28,6 +28,7 @@ import { useClipboard } from '@/hooks/use-clipboard';
 import { useWhatsAppShare } from '@/hooks/use-whatsapp-share';
 import { formatDate, formatPercent } from '@/lib/format';
 import { drawSummaryImage, shareSummaryImage } from '@/lib/p2h-summary-image';
+import type { DowntimeProgressStatus } from '@/lib/p2h-summary-image';
 import { cn } from '@/lib/utils';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -53,6 +54,9 @@ interface UnitSummary {
     kondisi: 'layak' | 'temuan' | 'tidak_layak';
     kondisi_akhir: string | null;
     bd_hari?: number | null;
+    bd_progress?: string | null;
+    bd_progress_status?: DowntimeProgressStatus | null;
+    bd_progress_updated_at?: string | null;
     entries: { driver: string | null; shift: string | null }[];
     findings: Finding[];
 }
@@ -83,6 +87,9 @@ interface Digest {
             status: string;
             hari?: number | null;
             keterangan?: string | null;
+            progress?: string | null;
+            progress_status?: DowntimeProgressStatus | null;
+            progress_updated_at?: string | null;
         }[]
     >;
     pa?: Record<string, { pa: number | null; total: number; bd: number }>;
@@ -199,6 +206,36 @@ export default function DailySummary({
         const dayUnits = digest.units.filter((u) => u.tanggal === day);
         const dayBd = dayUnits.filter((u) => u.kondisi === 'tidak_layak');
         const dayFindings = dayUnits.flatMap((u) => u.findings);
+        // Progress perbaikan BD: hari sejak update terakhir, dihitung terhadap tanggal laporan
+        const STALE_HARI = 2;
+        const progressInfo = (
+            status: DowntimeProgressStatus | null | undefined,
+            text: string | null | undefined,
+            updatedAt: string | null | undefined,
+        ) => {
+            const st = status ?? 'belum';
+            const update_hari = updatedAt
+                ? Math.max(
+                      0,
+                      Math.round(
+                          (new Date(`${day}T00:00:00`).getTime() -
+                              new Date(
+                                  `${updatedAt.slice(0, 10)}T00:00:00`,
+                              ).getTime()) /
+                              86_400_000,
+                      ),
+                  )
+                : null;
+
+            return {
+                progress_status: st,
+                progress: text ?? null,
+                update_hari,
+                stale:
+                    (st === 'dikerjakan' || st === 'menunggu_part') &&
+                    (update_hari === null || update_hari > STALE_HARI),
+            };
+        };
         const belumHari = digest.belum_p2h_hari?.[day] ?? {};
         const jenis =
             digest.jenis_unit === 'Light Vehicle'
@@ -311,12 +348,22 @@ export default function DailySummary({
                             .map((f) => f.item)
                             .filter(Boolean)
                             .join(', ') || 'Hasil P2H: BD',
+                    ...progressInfo(
+                        u.bd_progress_status,
+                        u.bd_progress,
+                        u.bd_progress_updated_at,
+                    ),
                 })),
                 ...tidakReady.map((t) => ({
                     no_unit: t.no_unit,
                     status: t.status,
                     hari: t.hari ?? null,
                     penyebab: t.keterangan ?? null,
+                    ...progressInfo(
+                        t.progress_status,
+                        t.progress,
+                        t.progress_updated_at,
+                    ),
                 })),
             ].sort(
                 (a, b) =>
@@ -356,6 +403,38 @@ export default function DailySummary({
             ...dayBd.map((u) => u.no_unit),
             ...tidakReady.map((t) => t.no_unit),
         ].sort(natural);
+        const bdProgress = [
+            ...dayBd.map((u) =>
+                progressInfo(
+                    u.bd_progress_status,
+                    u.bd_progress,
+                    u.bd_progress_updated_at,
+                ),
+            ),
+            ...tidakReady.map((t) =>
+                progressInfo(
+                    t.progress_status,
+                    t.progress,
+                    t.progress_updated_at,
+                ),
+            ),
+        ];
+        const progressRekap = (
+            [
+                ['belum', 'belum dikerjakan'],
+                ['dikerjakan', 'dikerjakan'],
+                ['menunggu_part', 'menunggu part'],
+                ['selesai', 'selesai perbaikan'],
+            ] as const
+        )
+            .map(([k, label]) => ({
+                n: bdProgress.filter((p) => p.progress_status === k).length,
+                label,
+            }))
+            .filter((x) => x.n > 0)
+            .map((x) => `${x.n} ${x.label}`)
+            .join(' · ');
+        const bdStale = bdProgress.filter((p) => p.stale).length;
         const caption = [
             `*Daily Report P2H ${jenis}*`,
             [
@@ -374,6 +453,10 @@ export default function DailySummary({
                 (aaUnits.length ? ` · AA: ${daftar(aaUnits)}` : ''),
             `🔧 BD / Tidak Ready: *${bdTotal}* unit` +
                 (bdList.length ? ` (${daftar(bdList)})` : '') +
+                (bdProgress.length ? `\n    Progress: ${progressRekap}` : '') +
+                (bdStale
+                    ? `\n    ⚠️ ${bdStale} unit tanpa update >${STALE_HARI} hari`
+                    : '') +
                 (pa !== null ? `\n    PA: ${formatPercent(pa)}` : ''),
             '',
             '_Detail per unit lihat gambar._',

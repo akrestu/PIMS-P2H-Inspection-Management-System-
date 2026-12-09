@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DowntimeProgress;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -11,21 +12,22 @@ class UnitDowntimeLog extends Model
 {
     protected $fillable = [
         'unit_id', 'tipe', 'jam_mulai', 'jam_selesai', 'keterangan', 'created_by',
-        'opened_by_entry_id', 'closed_by_entry_id', 'progress', 'progress_updated_at',
+        'opened_by_entry_id', 'closed_by_entry_id', 'progress', 'progress_status', 'progress_updated_at',
     ];
 
     protected $casts = [
         'jam_mulai' => 'datetime',
         'jam_selesai' => 'datetime',
         'progress_updated_at' => 'datetime',
+        'progress_status' => DowntimeProgress::class,
     ];
 
     protected static function booted(): void
     {
         // Catat kapan progress perbaikan terakhir diubah
         static::saving(function (self $log) {
-            if ($log->isDirty('progress')) {
-                $log->progress_updated_at = filled($log->progress) ? now() : null;
+            if ($log->isDirty(['progress', 'progress_status'])) {
+                $log->progress_updated_at = filled($log->progress) || $log->progress_status !== null ? now() : null;
             }
         });
     }

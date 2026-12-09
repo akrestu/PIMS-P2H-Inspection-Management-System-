@@ -56,6 +56,7 @@ interface DowntimeLog {
     duration_hours: number | null;
     keterangan: string | null;
     progress: string | null;
+    progress_status: string | null;
     progress_updated_at: string | null;
     created_by: string | null;
 }
@@ -157,6 +158,14 @@ function formatDatetime(dt: string | null): string {
 
 // ── Form Dialog ───────────────────────────────────────────────────────────────
 
+/** Sama dengan App\Enums\DowntimeProgress */
+const DOWNTIME_PROGRESS = [
+    { value: 'belum', label: 'Belum dikerjakan' },
+    { value: 'dikerjakan', label: 'Dikerjakan' },
+    { value: 'menunggu_part', label: 'Menunggu part' },
+    { value: 'selesai', label: 'Selesai perbaikan' },
+];
+
 interface DowntimeFormData {
     unit_id: string;
     tipe: string;
@@ -164,6 +173,7 @@ interface DowntimeFormData {
     jam_selesai: string;
     keterangan: string;
     progress: string;
+    progress_status: string;
     [key: string]: string;
 }
 
@@ -190,6 +200,7 @@ function DowntimeDialog({
             jam_selesai: editLog?.jam_selesai?.slice(0, 16).replace(' ', 'T') ?? '',
             keterangan: editLog?.keterangan ?? '',
             progress: editLog?.progress ?? '',
+            progress_status: editLog?.progress_status ?? '',
         });
 
     useEffect(() => {
@@ -200,6 +211,7 @@ function DowntimeDialog({
             jam_selesai: editLog?.jam_selesai?.slice(0, 16).replace(' ', 'T') ?? '',
             keterangan: editLog?.keterangan ?? '',
             progress: editLog?.progress ?? '',
+            progress_status: editLog?.progress_status ?? '',
         });
     }, [editLog, setData]);
 
@@ -377,12 +389,34 @@ function DowntimeDialog({
                     {/* Progress perbaikan — tampil di Daily Report */}
                     <div className="space-y-1.5">
                         <Label>Progress perbaikan</Label>
+                        <Select
+                            value={data.progress_status || 'belum'}
+                            onValueChange={(v) =>
+                                setData('progress_status', v)
+                            }
+                        >
+                            <SelectTrigger className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {DOWNTIME_PROGRESS.map((o) => (
+                                    <SelectItem key={o.value} value={o.value}>
+                                        {o.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        {errors.progress_status && (
+                            <p className="text-xs text-destructive">
+                                {errors.progress_status}
+                            </p>
+                        )}
                         <Textarea
                             value={data.progress}
                             onChange={(e) =>
                                 setData('progress', e.target.value)
                             }
-                            placeholder="Contoh: Menunggu sparepart, estimasi selesai minggu depan"
+                            placeholder="Catatan progress, contoh: PO part sudah terbit, estimasi datang Jumat"
                             className="min-h-[60px] text-sm"
                             maxLength={500}
                         />

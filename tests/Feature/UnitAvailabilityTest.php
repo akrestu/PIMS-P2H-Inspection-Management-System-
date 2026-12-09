@@ -247,3 +247,29 @@ test('admin can correct the start date of the ongoing status instead of it being
         ->and($log->keterangan)->toBe('Rem blong')
         ->and($log->jam_selesai)->toBeNull();
 });
+
+test('downtime progress status is saved, validated and exposed in the daily digest', function () {
+    $admin = User::factory()->create()->assignRole('admin');
+    $unit = availabilityUnit('LV-70');
+    availabilityEntry($unit, '2026-10-09 07:00', 'BD');
+    $log = UnitDowntimeLog::where('unit_id', $unit->id)->sole();
+    $payload = ['unit_id' => $unit->id, 'tipe' => 'BD', 'jam_mulai' => $log->jam_mulai->format('Y-m-d H:i')];
+
+    // Tanpa status: digest menganggap belum dikerjakan
+    $digest = DailyP2hDigest::build(Carbon::parse('2026-10-09'));
+    expect(collect($digest['units'])->firstWhere('no_unit', 'LV-70')['bd_progress_status'])->toBe('belum');
+
+    $this->actingAs($admin)->patch(route('downtime.update', $log), [...$payload, 'progress_status' => 'rusak'])
+        ->assertSessionHasErrors('progress_status');
+
+    $this->actingAs($admin)->patch(route('downtime.update', $log), [...$payload, 'progress_status' => 'menunggu_part'])
+        ->assertSessionHasNoErrors();
+
+    $fresh = $log->fresh();
+    expect($fresh->progress_status)->toBe(App\Enums\DowntimeProgress::MenungguPart)
+        ->and($fresh->progress_updated_at)->not->toBeNull();
+
+    $unitRow = collect(DailyP2hDigest::build(Carbon::parse('2026-10-09'))['units'])->firstWhere('no_unit', 'LV-70');
+    expect($unitRow['bd_progress_status'])->toBe('menunggu_part')
+        ->and($unitRow['bd_progress_updated_at'])->not->toBeNull();
+});
