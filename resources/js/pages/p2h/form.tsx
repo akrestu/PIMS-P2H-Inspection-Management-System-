@@ -862,6 +862,7 @@ export default function P2hForm({
                 name: string;
                 nik?: string | null;
                 jabatan?: string;
+                department?: string | null;
                 site_name?: string | null;
             } | null;
         };
@@ -1005,6 +1006,115 @@ export default function P2hForm({
               )
             : units;
     }, [units, unitQuery]);
+
+    // Unit departemen user tampil di atas; unit departemen lain dilipat di balik tombol.
+    // Saat mencari, atau bila user tanpa departemen/tanpa unit departemennya, tampil datar.
+    const userDept = auth?.user?.department?.trim().toLowerCase() ?? '';
+    const [showOtherUnits, setShowOtherUnits] = useState(false);
+    const grouped = !unitQuery.trim() && userDept !== '';
+    const ownUnitList = grouped
+        ? pickerUnits.filter(
+              (u) => u.department?.trim().toLowerCase() === userDept,
+          )
+        : [];
+    const ownUnits = ownUnitList.length > 0 ? ownUnitList : null;
+    const otherUnits = ownUnits
+        ? pickerUnits.filter((u) => !ownUnits.includes(u))
+        : [];
+    // Unit terpilih dari departemen lain (mis. dari draft) tetap terlihat.
+    const forceOthers = otherUnits.some(
+        (u) => String(u.id) === selectedUnitId,
+    );
+    const showOthers = showOtherUnits || forceOthers;
+
+    const renderUnit = (unit: PickerUnit) => {
+        const isSelected =
+            String(unit.id) ===
+            selectedUnitId;
+        const notReady =
+            unit.unit_status !== 'ready';
+
+        return (
+            <button
+                key={unit.id}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => {
+                    setSelectedUnitId(
+                        String(unit.id),
+                    );
+                    setPicApproverId('');
+                }}
+                className={cn(
+                    'flex min-h-[72px] w-full press items-center gap-3 rounded-xl border-2 bg-card px-4 py-3 text-left shadow-sm',
+                    isSelected
+                        ? 'border-foreground'
+                        : 'border-transparent hover:border-foreground/30',
+                    !isSelected &&
+                        (notReady ||
+                            unit.filled_at) &&
+                        'opacity-60',
+                )}
+            >
+                <span
+                    aria-hidden
+                    className={cn(
+                        'grid size-6 shrink-0 place-items-center rounded-full border-2',
+                        isSelected
+                            ? 'border-foreground'
+                            : 'border-input',
+                    )}
+                >
+                    {isSelected && (
+                        <span className="size-3 rounded-full bg-foreground" />
+                    )}
+                </span>
+                <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                        <span className="text-[17px] font-semibold tnum">
+                            {unit.no_unit}
+                        </span>
+                        {unit.assigned && (
+                            <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-black">
+                                Ditugaskan
+                            </span>
+                        )}
+                    </span>
+                    <span className="block truncate text-[13px] text-muted-foreground">
+                        {unit.jenis_unit}
+                        {unit.site_name &&
+                            ` · ${unit.site_name}`}
+                    </span>
+                </span>
+                {unit.filled_at ? (
+                    <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground"
+                        title={
+                            unit.filled_by
+                                ? `Diisi ${unit.filled_by}`
+                                : undefined
+                        }
+                    >
+                        <Lock
+                            className="size-3"
+                            aria-hidden
+                        />
+                        Terisi{' '}
+                        {unit.filled_at}
+                    </span>
+                ) : (
+                    <StatusPill
+                        status={
+                            unit.unit_status
+                        }
+                        size="sm"
+                    />
+                )}
+            </button>
+        );
+    };
+
 
     // Jabatan Approval tidak memerlukan persetujuan PIC — User LV 1 & LV 2 tetap perlu
     const isApprover = auth?.user?.jabatan === 'Approval';
@@ -1771,93 +1881,40 @@ export default function P2hForm({
                                         aria-label="Pilih unit"
                                         className="space-y-2"
                                     >
-                                        {pickerUnits.map((unit) => {
-                                            const isSelected =
-                                                String(unit.id) ===
-                                                selectedUnitId;
-                                            const notReady =
-                                                unit.unit_status !== 'ready';
-
-                                            return (
+                                        {(ownUnits ?? pickerUnits).map(
+                                            renderUnit,
+                                        )}
+                                        {ownUnits && otherUnits.length > 0 && (
+                                            <>
                                                 <button
-                                                    key={unit.id}
                                                     type="button"
-                                                    role="radio"
-                                                    aria-checked={isSelected}
-                                                    onClick={() => {
-                                                        setSelectedUnitId(
-                                                            String(unit.id),
-                                                        );
-                                                        setPicApproverId('');
-                                                    }}
-                                                    className={cn(
-                                                        'flex min-h-[72px] w-full press items-center gap-3 rounded-xl border-2 bg-card px-4 py-3 text-left shadow-sm',
-                                                        isSelected
-                                                            ? 'border-foreground'
-                                                            : 'border-transparent hover:border-foreground/30',
-                                                        !isSelected &&
-                                                            (notReady ||
-                                                                unit.filled_at) &&
-                                                            'opacity-60',
-                                                    )}
+                                                    aria-expanded={
+                                                        showOthers
+                                                    }
+                                                    onClick={() =>
+                                                        setShowOtherUnits(
+                                                            (v) => !v,
+                                                        )
+                                                    }
+                                                    disabled={forceOthers}
+                                                    className="flex h-12 w-full press items-center justify-center gap-2 rounded-xl border-(length:--bw) border-border bg-card text-sm font-semibold shadow-xs disabled:opacity-60"
                                                 >
-                                                    <span
-                                                        aria-hidden
+                                                    {showOthers
+                                                        ? 'Sembunyikan unit departemen lain'
+                                                        : `Pilih unit departemen lain (${otherUnits.length})`}
+                                                    <ChevronDown
                                                         className={cn(
-                                                            'grid size-6 shrink-0 place-items-center rounded-full border-2',
-                                                            isSelected
-                                                                ? 'border-foreground'
-                                                                : 'border-input',
+                                                            'size-4 transition-transform',
+                                                            showOthers &&
+                                                                'rotate-180',
                                                         )}
-                                                    >
-                                                        {isSelected && (
-                                                            <span className="size-3 rounded-full bg-foreground" />
-                                                        )}
-                                                    </span>
-                                                    <span className="min-w-0 flex-1">
-                                                        <span className="flex items-center gap-2">
-                                                            <span className="text-[17px] font-semibold tnum">
-                                                                {unit.no_unit}
-                                                            </span>
-                                                            {unit.assigned && (
-                                                                <span className="rounded-md bg-brand px-1.5 py-0.5 text-[11px] font-semibold text-black">
-                                                                    Ditugaskan
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                        <span className="block truncate text-[13px] text-muted-foreground">
-                                                            {unit.jenis_unit}
-                                                            {unit.site_name &&
-                                                                ` · ${unit.site_name}`}
-                                                        </span>
-                                                    </span>
-                                                    {unit.filled_at ? (
-                                                        <span
-                                                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs font-medium text-muted-foreground"
-                                                            title={
-                                                                unit.filled_by
-                                                                    ? `Diisi ${unit.filled_by}`
-                                                                    : undefined
-                                                            }
-                                                        >
-                                                            <Lock
-                                                                className="size-3"
-                                                                aria-hidden
-                                                            />
-                                                            Terisi{' '}
-                                                            {unit.filled_at}
-                                                        </span>
-                                                    ) : (
-                                                        <StatusPill
-                                                            status={
-                                                                unit.unit_status
-                                                            }
-                                                            size="sm"
-                                                        />
-                                                    )}
+                                                        aria-hidden
+                                                    />
                                                 </button>
-                                            );
-                                        })}
+                                                {showOthers &&
+                                                    otherUnits.map(renderUnit)}
+                                            </>
+                                        )}
                                         {pickerUnits.length === 0 && (
                                             <p className="px-1 py-4 text-sm text-muted-foreground">
                                                 Tidak ada unit yang cocok dengan
