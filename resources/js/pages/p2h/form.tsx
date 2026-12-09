@@ -487,18 +487,77 @@ function PicCombobox({
 
     const selected = staffUsers.find((s) => String(s.id) === value) ?? null;
 
-    const filtered = query.trim()
-        ? staffUsers.filter(
-              (s) =>
-                  s.name.toLowerCase().includes(query.toLowerCase()) ||
-                  (s.jabatan ?? '')
-                      .toLowerCase()
-                      .includes(query.toLowerCase()) ||
-                  (s.department ?? '')
-                      .toLowerCase()
-                      .includes(query.toLowerCase()),
-          )
-        : staffUsers;
+    const listRef = useRef<HTMLDivElement>(null);
+
+    // Urutkan berdasarkan kecocokan: nama diawali kata kunci → awal kata di nama
+    // → nama mengandung → jabatan/departemen. Nama yang diketik selalu muncul paling atas.
+    const filtered = useMemo(() => {
+        const q = query.trim().toLowerCase();
+
+        if (!q) {
+            return staffUsers;
+        }
+
+        const rank = (s: StaffUser): number => {
+            const name = s.name.toLowerCase();
+
+            if (name.startsWith(q)) {
+                return 0;
+            }
+
+            if (name.split(/\s+/).some((w) => w.startsWith(q))) {
+                return 1;
+            }
+
+            if (name.includes(q)) {
+                return 2;
+            }
+
+            if (
+                (s.jabatan ?? '').toLowerCase().includes(q) ||
+                (s.department ?? '').toLowerCase().includes(q)
+            ) {
+                return 3;
+            }
+
+            return -1;
+        };
+
+        return staffUsers
+            .map((s) => ({ s, r: rank(s) }))
+            .filter((x) => x.r >= 0)
+            .sort(
+                (a, b) =>
+                    a.r - b.r ||
+                    a.s.name.localeCompare(b.s.name, 'id', {
+                        sensitivity: 'base',
+                    }),
+            )
+            .map((x) => x.s);
+    }, [staffUsers, query]);
+
+    // Hasil baru selalu dimulai dari atas daftar
+    useEffect(() => {
+        listRef.current?.scrollTo({ top: 0 });
+    }, [query]);
+
+    // Di HP, pastikan kolom pencarian + daftar terlihat (tidak tertutup keyboard)
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+
+        const t = setTimeout(
+            () =>
+                containerRef.current?.scrollIntoView({
+                    block: 'start',
+                    behavior: 'smooth',
+                }),
+            250,
+        );
+
+        return () => clearTimeout(t);
+    }, [open]);
 
     // Close on outside click
     useEffect(() => {
@@ -529,7 +588,7 @@ function PicCombobox({
     };
 
     return (
-        <div ref={containerRef} className="relative">
+        <div ref={containerRef} className="relative scroll-mt-28">
             {/* Trigger / input */}
             <div
                 className={cn(
@@ -580,7 +639,10 @@ function PicCombobox({
 
             {/* Dropdown */}
             {open && (
-                <div className="absolute right-0 left-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border border-border bg-popover shadow-lg">
+                <div
+                    ref={listRef}
+                    className="absolute right-0 left-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border border-border bg-popover shadow-lg"
+                >
                     {filtered.length === 0 ? (
                         <p className="px-4 py-3 text-center text-sm text-muted-foreground">
                             Tidak ada PIC yang cocok.
@@ -1565,7 +1627,7 @@ export default function P2hForm({
         <>
             <Head title="Form P2H" />
 
-            <div ref={topRef} className="flex min-h-dvh flex-col">
+            <div ref={topRef} className="form-on-bg flex min-h-dvh flex-col">
                 {/* ── App bar form (docs/screens/driver.md) ── */}
                 <div className="sticky top-0 z-20 px-4 pt-3 pb-4 blurbar">
                     <div className="mx-auto max-w-[640px]">

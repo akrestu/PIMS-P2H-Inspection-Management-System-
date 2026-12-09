@@ -211,6 +211,14 @@
   & input:focus-visible, & textarea:focus-visible { outline: 0; box-shadow: none; }
 }
 
+/* Isian yang diletakkan langsung di atas latar --background (bukan di kartu), mis. form P2H:
+   --input-fill hampir sama dengan --background, jadi pakai bg-card + garis --border agar terlihat.
+   Fokus & invalid tetap memakai gaya bawaan. */
+.form-on-bg :is([data-slot="input"], [data-slot="select-trigger"], [data-slot="textarea"], .field):not(:focus-visible):not(:focus-within):not([aria-invalid="true"]):not([data-invalid="true"]):not(:disabled) {
+  background: var(--card) !important;
+  border-color: var(--border) !important;
+}
+
 @keyframes pims-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pims-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes pims-toast { from { opacity: 0; transform: translateY(16px) scale(.98); } to { opacity: 1; transform: none; } }
