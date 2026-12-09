@@ -62,7 +62,12 @@ export function ComplianceTrend({
             role="img"
             aria-label={`Tren kepatuhan ${data.length} hari, target ${target}%`}
         >
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer
+                width="100%"
+                height="100%"
+                minWidth={0}
+                initialDimension={{ width: 1, height: compact ? 180 : 240 }}
+            >
                 <ComposedChart
                     data={data}
                     margin={{ top: 8, right: 4, bottom: 0, left: 0 }}
