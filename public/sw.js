@@ -1,7 +1,7 @@
 /* PIMS service worker (docs/11-pwa-offline.md).
  * Ditulis tangan tanpa Workbox: Laravel menyajikan aset dari /build, jadi daftar
  * precache diambil dari /build/manifest.json saat halaman memintanya. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const ASSETS = `pims-assets-${VERSION}`;
 const PAGES = `pims-pages-${VERSION}`;
 const IMAGES = `pims-images-${VERSION}`;
@@ -14,7 +14,7 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches
             .open(ASSETS)
-            .then((cache) => cache.addAll(['/offline.html', '/manifest.webmanifest', '/icons/pims-192.png']))
+            .then((cache) => cache.addAll(['/offline.html', '/manifest.webmanifest', '/pwa-icons/pims-192.png']))
             .then(() => self.skipWaiting()),
     );
 });
@@ -144,8 +144,8 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
         self.registration.showNotification(data.title || 'PIMS', {
             body: data.body || '',
-            icon: '/icons/pims-192.png',
-            badge: '/icons/pims-192.png',
+            icon: '/pwa-icons/pims-192.png',
+            badge: '/pwa-icons/pims-192.png',
             lang: 'id',
             data: { url: data.url || '/' },
         }),
