@@ -388,7 +388,7 @@ export default function DailySummary({
             .map((no) => {
                 const h = belumHari[no];
 
-                return `${no} (${h === null ? '>30' : h} hr)`;
+                return `${no} (${h === null ? '>30' : h} hari)`;
             });
         const aaUnits = [
             ...new Set(
@@ -399,26 +399,24 @@ export default function DailySummary({
                     .map((u) => u.no_unit),
             ),
         ].sort(natural);
-        const bdList = [
-            ...dayBd.map((u) => u.no_unit),
-            ...tidakReady.map((t) => t.no_unit),
-        ].sort(natural);
-        const bdProgress = [
-            ...dayBd.map((u) =>
-                progressInfo(
+        const bdItems = [
+            ...dayBd.map((u) => ({
+                no_unit: u.no_unit,
+                ...progressInfo(
                     u.bd_progress_status,
                     u.bd_progress,
                     u.bd_progress_updated_at,
                 ),
-            ),
-            ...tidakReady.map((t) =>
-                progressInfo(
+            })),
+            ...tidakReady.map((t) => ({
+                no_unit: t.no_unit,
+                ...progressInfo(
                     t.progress_status,
                     t.progress,
                     t.progress_updated_at,
                 ),
-            ),
-        ];
+            })),
+        ].sort((a, b) => natural(a.no_unit, b.no_unit));
         const progressRekap = (
             [
                 ['belum', 'belum dikerjakan'],
@@ -428,38 +426,49 @@ export default function DailySummary({
             ] as const
         )
             .map(([k, label]) => ({
-                n: bdProgress.filter((p) => p.progress_status === k).length,
+                n: bdItems.filter((p) => p.progress_status === k).length,
                 label,
             }))
             .filter((x) => x.n > 0)
             .map((x) => `${x.n} ${x.label}`)
-            .join(' · ');
-        const bdStale = bdProgress.filter((p) => p.stale).length;
+            .join(', ');
+        const bdStale = bdItems.filter((p) => p.stale).map((p) => p.no_unit);
+
+        // Bagian "Perlu perhatian" hanya berisi hal yang perlu ditindaklanjuti
+        const perhatian = [
+            belumLama.length
+                ? `- Belum P2H 2 hari atau lebih: ${daftar(belumLama, 6)}`
+                : null,
+            aaUnits.length ? `- Temuan kritis (AA): ${daftar(aaUnits)}` : null,
+            bdItems.length
+                ? `- Unit BD / tidak ready: ${daftar(bdItems.map((b) => b.no_unit))}`
+                : null,
+            bdItems.length ? `- Progress perbaikan: ${progressRekap}` : null,
+            bdStale.length
+                ? `- Tanpa update progress lebih dari ${STALE_HARI} hari: ${daftar(bdStale)}`
+                : null,
+        ].filter((l): l is string => l !== null);
+
         const caption = [
-            `*Daily Report P2H ${jenis}*`,
+            `*LAPORAN HARIAN P2H ${jenis.toUpperCase()}*`,
             [
                 formatDate(new Date(`${day}T00:00:00`), { withDay: true }),
                 digest.site ? `Site ${digest.site}` : null,
             ]
                 .filter(Boolean)
-                .join(' · '),
+                .join(' | '),
             '',
-            `✅ P2H masuk: *${dayUnits.length}/${wajib}*${pct === null ? '' : ` (${formatPercent(pct)})`}`,
-            `⏳ Belum P2H: *${belum.length}* unit` +
-                (belumLama.length
-                    ? `\n    ≥2 hari: ${daftar(belumLama, 6)}`
-                    : ''),
-            `⚠️ Ada temuan: *${temuanCount}* unit` +
-                (aaUnits.length ? ` · AA: ${daftar(aaUnits)}` : ''),
-            `🔧 BD / Tidak Ready: *${bdTotal}* unit` +
-                (bdList.length ? ` (${daftar(bdList)})` : '') +
-                (bdProgress.length ? `\n    Progress: ${progressRekap}` : '') +
-                (bdStale
-                    ? `\n    ⚠️ ${bdStale} unit tanpa update >${STALE_HARI} hari`
-                    : '') +
-                (pa !== null ? `\n    PA: ${formatPercent(pa)}` : ''),
+            '*Ringkasan*',
+            `- P2H masuk: ${dayUnits.length} dari ${wajib} unit${pct === null ? '' : ` (${formatPercent(pct)})`}`,
+            `- Belum P2H: ${belum.length} unit`,
+            `- Unit dengan temuan: ${temuanCount} unit`,
+            `- BD / tidak ready: ${bdTotal} unit`,
+            ...(pa !== null ? [`- PA: ${formatPercent(pa)}`] : []),
             '',
-            '_Detail per unit lihat gambar._',
+            '*Perlu perhatian*',
+            ...(perhatian.length ? perhatian : ['- Tidak ada catatan khusus']),
+            '',
+            '_Rincian per unit terlampir pada gambar._',
         ].join('\n');
 
         try {
