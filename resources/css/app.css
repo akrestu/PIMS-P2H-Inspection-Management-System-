@@ -218,6 +218,12 @@
   background: var(--card) !important;
   border-color: var(--border) !important;
 }
+/* Pilihan Layak/Tidak Layak di form P2H: track putih bergaris, teks opsi pekat. */
+.form-on-bg [data-slot="segmented"]:not([aria-invalid="true"]) {
+  background: var(--card);
+  border-color: var(--border);
+}
+.form-on-bg [data-slot="segmented"] [aria-checked="false"] { color: var(--foreground); }
 
 @keyframes pims-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pims-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

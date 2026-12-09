@@ -23,6 +23,7 @@ import {
     Wrench,
     X,
     XCircle,
+    Building2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type ReactSignatureCanvas from 'react-signature-canvas';
@@ -41,13 +42,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import {
     Sheet,
     SheetContent,
@@ -739,8 +733,9 @@ function LokasiCombobox({
                         setSheetOpen(true);
                     }
                 }}
+                data-slot="input"
                 className={cn(
-                    'flex h-11 w-full cursor-pointer items-center gap-2 rounded-lg bg-input-fill px-3 text-sm transition-colors',
+                    'flex h-[52px] w-full cursor-pointer items-center gap-2 rounded-lg border-(length:--bw) border-transparent bg-input-fill px-4 text-base transition-colors',
                     !value && 'text-muted-foreground',
                 )}
             >
@@ -858,7 +853,6 @@ export default function P2hForm({
     units,
     inspectionItems,
     staffUsers,
-    sites,
 }: Props) {
     const { homeHref } = useShellNavigation();
     const { auth, options } = usePage<{
@@ -868,11 +862,11 @@ export default function P2hForm({
                 name: string;
                 nik?: string | null;
                 jabatan?: string;
+                site_name?: string | null;
             } | null;
         };
         options: { shifts: string[] };
     }>().props;
-    const jobSiteOptions = sites.map((s) => s.name);
     const shiftOptions = options?.shifts ?? ['Shift I', 'Shift II'];
 
     // Dibaca sekali pada mount — mencegah re-read localStorage di strict mode double-render
@@ -902,7 +896,6 @@ export default function P2hForm({
     const [unitQuery, setUnitQuery] = useState('');
     const [slotInfo, setSlotInfo] = useState<SlotInfo | null>(null);
     const [checkingSlot, setCheckingSlot] = useState(false);
-    const [jobSite, setJobSite] = useState(draft.jobSite ?? '');
     const [lokasiKerja, setLokasiKerja] = useState(draft.lokasiKerja ?? '');
     const [kmAwal, setKmAwal] = useState(draft.kmAwal ?? '');
     const [tanggalCuci, setTanggalCuci] = useState(draft.tanggalCuci ?? '');
@@ -987,6 +980,8 @@ export default function P2hForm({
     const [hasDraft] = useState(() => Boolean(draft.selectedUnitId));
 
     const selectedUnit = units.find((u) => u.id === Number(selectedUnitId));
+    // Job site otomatis: site unit, atau site pengguna bila unit tanpa site.
+    const jobSite = selectedUnit?.site_name ?? auth?.user?.site_name ?? '';
 
     // Prefill "terakhir dicuci" dari data unit; kosong bila unit belum pernah tercatat dicuci.
     // Isian driver dipertahankan kecuali masih sama dengan prefill unit sebelumnya.
@@ -1979,30 +1974,25 @@ export default function P2hForm({
                                     >
                                         Job site{' '}
                                         <span className="font-normal text-muted-foreground">
-                                            (opsional)
+                                            (otomatis)
                                         </span>
                                     </Label>
-                                    <Select
-                                        value={jobSite}
-                                        onValueChange={setJobSite}
+                                    <div
+                                        id="job-site"
+                                        aria-readonly="true"
+                                        className={cn(
+                                            'flex h-[52px] items-center gap-2 rounded-lg border-(length:--bw) border-border bg-muted px-4 text-base',
+                                            !jobSite && 'text-muted-foreground',
+                                        )}
                                     >
-                                        <SelectTrigger
-                                            id="job-site"
-                                            className="h-[52px] w-full text-base"
-                                        >
-                                            <SelectValue placeholder="Pilih job site" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {jobSiteOptions.map((site) => (
-                                                <SelectItem
-                                                    key={site}
-                                                    value={site}
-                                                >
-                                                    {site}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                        <Building2 className="size-4 shrink-0 text-muted-foreground" />
+                                        <span className="truncate">
+                                            {jobSite ||
+                                                (selectedUnit
+                                                    ? 'Unit belum terdaftar di site'
+                                                    : 'Ikut site unit yang dipilih')}
+                                        </span>
+                                    </div>
                                 </div>
                                 <div className="space-y-2">
                                     <Label className="text-sm font-medium">

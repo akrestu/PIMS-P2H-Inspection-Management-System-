@@ -96,6 +96,7 @@ export function SegmentedChoice({
     return (
         <div
             role="radiogroup"
+            data-slot="segmented"
             aria-label={label}
             aria-invalid={invalid || undefined}
             className={cn(
