@@ -177,6 +177,21 @@ class DailyP2hDigest
 
         $availability = FleetAvailability::build($start, $end, ['site_id' => $siteId, 'jenis_unit' => $jenisUnit])['summary'];
 
+        // Kebersihan unit per tanggal akhir laporan: hari sejak terakhir dicuci (null = belum ada data)
+        $washed = UnitWashStatus::lastWashed($activeUnits->pluck('id'), $end);
+        $cuci = $activeUnits->map(function (Unit $unit) use ($washed, $end) {
+            $tanggal = $washed->get($unit->id);
+            $hari = $tanggal ? (int) Carbon::parse($tanggal)->startOfDay()->diffInDays($end->copy()->startOfDay()) : null;
+
+            return [
+                'no_unit' => $unit->no_unit,
+                'tanggal' => $tanggal,
+                'hari' => $hari,
+                'level' => UnitWashStatus::level($hari),
+            ];
+        })->sort(fn ($a, $b) => (($b['hari'] ?? -1) <=> ($a['hari'] ?? -1)) ?: strnatcasecmp($a['no_unit'], $b['no_unit']))
+            ->values()->all();
+
         $label = fn (CarbonInterface $d) => $d->copy()->locale('id')->translatedFormat('l, d F Y');
         $allFindings = $units->flatMap(fn ($u) => $u['findings']);
 
@@ -206,6 +221,8 @@ class DailyP2hDigest
             'belum_p2h_hari' => $belumHari,
             'tidak_ready' => $tidakReady,
             'pa' => $availability['pa_by_jenis'],
+            'cuci' => $cuci,
+            'cuci_batas' => ['kuning' => UnitWashStatus::KUNING_HARI, 'merah' => UnitWashStatus::MERAH_HARI],
         ];
     }
 

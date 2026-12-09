@@ -273,3 +273,30 @@ test('downtime progress status is saved, validated and exposed in the daily dige
     expect($unitRow['bd_progress_status'])->toBe('menunggu_part')
         ->and($unitRow['bd_progress_updated_at'])->not->toBeNull();
 });
+
+test('wash date from P2H drives days-since-washed in the digest and check-slot prefill', function () {
+    $admin = User::factory()->create()->assignRole('admin');
+    $lama = availabilityUnit('LV-81');
+    $sedang = availabilityUnit('LV-82');
+    $baru = availabilityUnit('LV-83');
+    availabilityUnit('LV-84'); // belum pernah tercatat dicuci
+
+    availabilityEntry($lama, '2026-10-09 07:00', 'Layak')->update(['tanggal_cuci' => '2026-09-20']);
+    availabilityEntry($sedang, '2026-10-09 07:00', 'Layak')->update(['tanggal_cuci' => '2026-10-01']);
+    // Cuci lama lalu dicuci lagi: yang dipakai tanggal terbaru
+    availabilityEntry($baru, '2026-10-05 07:00', 'Layak')->update(['tanggal_cuci' => '2026-09-01']);
+    availabilityEntry($baru, '2026-10-10 07:00', 'Layak')->update(['tanggal_cuci' => '2026-10-08']);
+
+    $cuci = collect(DailyP2hDigest::build(Carbon::parse('2026-10-10'))['cuci'])->keyBy('no_unit');
+
+    expect($cuci['LV-81'])->toMatchArray(['hari' => 20, 'level' => 'merah'])
+        ->and($cuci['LV-82'])->toMatchArray(['hari' => 9, 'level' => 'kuning'])
+        ->and($cuci['LV-83'])->toMatchArray(['tanggal' => '2026-10-08', 'hari' => 2, 'level' => 'hijau'])
+        ->and($cuci['LV-84'])->toMatchArray(['tanggal' => null, 'hari' => null, 'level' => null])
+        ->and($cuci->keys()->take(2)->all())->toBe(['LV-81', 'LV-82']);
+
+    $this->actingAs($admin)->getJson(route('p2h.check-slot', ['unit_id' => $baru->id]))
+        ->assertOk()->assertJsonPath('last_tanggal_cuci', '2026-10-08');
+    $this->actingAs($admin)->getJson(route('p2h.check-slot', ['unit_id' => Unit::where('no_unit', 'LV-84')->value('id')]))
+        ->assertOk()->assertJsonPath('last_tanggal_cuci', null);
+});

@@ -35,6 +35,7 @@ class StoreP2hRequest extends FormRequest
             'lokasi_kerja' => ['nullable', 'string', 'max:100'],
             'km_awal' => ['nullable', 'integer', 'min:0'],
             'hm_km_akhir' => ['nullable', 'integer', 'min:0'],
+            'tanggal_cuci' => ['nullable', 'date', 'before_or_equal:today', 'after:2000-01-01'],
             'shift' => ['required', Rule::in(AppSetting::shifts())],
             'paraf' => ['required', new ValidSignatureDataUrl],
             'answers' => ['required', 'array', 'size:'.P2hInspectionItem::active()->count()],

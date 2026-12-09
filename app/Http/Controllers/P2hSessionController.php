@@ -20,6 +20,7 @@ use App\Support\HistoricalInspectionItems;
 use App\Support\P2hFileStorage;
 use App\Support\PendingApprovalCache;
 use App\Support\SignatureImage;
+use App\Support\UnitWashStatus;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -223,6 +224,8 @@ class P2hSessionController extends Controller
             'slot_tersedia' => true,
             'next_slot' => $nextSlot,
             'last_hm_km_akhir' => $lastEntry?->hm_km_akhir,
+            // Prefill "terakhir dicuci"; null bila unit belum pernah tercatat dicuci
+            'last_tanggal_cuci' => UnitWashStatus::lastWashed([$unit->id], today())->get($unit->id),
         ]);
     }
 
@@ -313,6 +316,7 @@ class P2hSessionController extends Controller
                     'lokasi_kerja' => $data['lokasi_kerja'] ?? null,
                     'km_awal' => $data['km_awal'] ?? null,
                     'hm_km_akhir' => $data['hm_km_akhir'] ?? null,
+                    'tanggal_cuci' => $data['tanggal_cuci'] ?? null,
                     'shift' => $data['shift'],
                     'paraf_url' => $parafUrl,
                     'client_uuid' => $data['client_uuid'] ?? null,

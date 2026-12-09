@@ -98,9 +98,18 @@ interface SlotInfo {
     slot_tersedia: boolean;
     next_slot: number;
     last_hm_km_akhir: number | null;
+    /** Tanggal cuci terakhir unit (Y-m-d); null bila belum ada data */
+    last_tanggal_cuci?: string | null;
 }
 
 const SECTION_ORDER: P2hInspectionItem['section'][] = ['A', 'B', 'C'];
+
+/** Tanggal hari ini (zona waktu perangkat) dalam format Y-m-d untuk input date */
+function todayLocal(): string {
+    const d = new Date();
+
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 const LOKASI_OPTIONS = [
     'Tambang / Pit',
@@ -418,6 +427,7 @@ interface P2hDraft {
     jobSite: string;
     lokasiKerja: string;
     kmAwal: string;
+    tanggalCuci?: string;
     shift: string;
     picApproverId: string;
     answers: Record<number, AnswerState>;
@@ -833,6 +843,9 @@ export default function P2hForm({
     const [jobSite, setJobSite] = useState(draft.jobSite ?? '');
     const [lokasiKerja, setLokasiKerja] = useState(draft.lokasiKerja ?? '');
     const [kmAwal, setKmAwal] = useState(draft.kmAwal ?? '');
+    const [tanggalCuci, setTanggalCuci] = useState(draft.tanggalCuci ?? '');
+    // Nilai prefill terakhir, agar isian driver tidak tertimpa saat ganti unit
+    const cuciPrefill = useRef<string | null>(null);
     // Default = shift yang sedang berjalan (docs/screens/driver.md)
     const [shift, setShift] = useState(
         draft.shift ||
@@ -912,6 +925,20 @@ export default function P2hForm({
     const [hasDraft] = useState(() => Boolean(draft.selectedUnitId));
 
     const selectedUnit = units.find((u) => u.id === Number(selectedUnitId));
+
+    // Prefill "terakhir dicuci" dari data unit; kosong bila unit belum pernah tercatat dicuci.
+    // Isian driver dipertahankan kecuali masih sama dengan prefill unit sebelumnya.
+    useEffect(() => {
+        if (!slotInfo) {
+            return;
+        }
+
+        const last = slotInfo.last_tanggal_cuci ?? '';
+        setTanggalCuci((cur) =>
+            cur === '' || cur === cuciPrefill.current ? last : cur,
+        );
+        cuciPrefill.current = last;
+    }, [slotInfo]);
     const pickerUnits = useMemo(() => {
         const q = unitQuery.trim().toLowerCase();
 
@@ -1024,6 +1051,7 @@ export default function P2hForm({
             jobSite,
             lokasiKerja,
             kmAwal,
+            tanggalCuci,
             shift,
             picApproverId,
             answers,
@@ -1045,6 +1073,7 @@ export default function P2hForm({
         jobSite,
         lokasiKerja,
         kmAwal,
+        tanggalCuci,
         shift,
         picApproverId,
         answers,
@@ -1396,6 +1425,7 @@ export default function P2hForm({
             job_site: jobSite || null,
             lokasi_kerja: lokasiKerja || null,
             km_awal: kmAwal ? Number(kmAwal) : null,
+            tanggal_cuci: tanggalCuci || null,
             hm_km_akhir: hmKmAkhir ? Number(hmKmAkhir) : null,
             shift,
             pic_approver_id:
@@ -1485,6 +1515,7 @@ export default function P2hForm({
                     jobSite,
                     lokasiKerja,
                     kmAwal,
+                    tanggalCuci,
                     shift,
                     picApproverId,
                     answers,
@@ -1847,6 +1878,34 @@ export default function P2hForm({
                                         — nilai awal tidak boleh lebih rendah.
                                     </p>
                                 )}
+                            </section>
+
+                            {/* Terakhir dicuci — kebersihan unit di laporan harian */}
+                            <section className="space-y-2">
+                                <Label
+                                    htmlFor="tanggal-cuci"
+                                    className="text-sm font-medium"
+                                >
+                                    Terakhir dicuci{' '}
+                                    <span className="font-normal text-muted-foreground">
+                                        (opsional)
+                                    </span>
+                                </Label>
+                                <Input
+                                    id="tanggal-cuci"
+                                    type="date"
+                                    max={todayLocal()}
+                                    value={tanggalCuci}
+                                    onChange={(e) =>
+                                        setTanggalCuci(e.target.value)
+                                    }
+                                    className="h-[52px] text-base tnum"
+                                />
+                                <p className="text-[13px] text-muted-foreground">
+                                    {slotInfo?.last_tanggal_cuci
+                                        ? `Tercatat terakhir dicuci ${formatDate(new Date(`${slotInfo.last_tanggal_cuci}T00:00:00`))}. Ubah bila unit baru dicuci.`
+                                        : 'Belum ada data cuci untuk unit ini. Isi bila tahu kapan terakhir dicuci.'}
+                                </p>
                             </section>
 
                             {/* Lokasi */}
@@ -2318,6 +2377,16 @@ export default function P2hForm({
                                         ],
                                         ['Job site', jobSite || '—'],
                                         ['Lokasi kerja', lokasiKerja || '—'],
+                                        [
+                                            'Terakhir dicuci',
+                                            tanggalCuci
+                                                ? formatDate(
+                                                      new Date(
+                                                          `${tanggalCuci}T00:00:00`,
+                                                      ),
+                                                  )
+                                                : '—',
+                                        ],
                                         [
                                             'HM/KM awal',
                                             kmAwal

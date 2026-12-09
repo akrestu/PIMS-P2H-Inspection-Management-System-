@@ -93,7 +93,25 @@ interface Digest {
         }[]
     >;
     pa?: Record<string, { pa: number | null; total: number; bd: number }>;
+    /** Kebersihan unit per tanggal akhir laporan, urut dari paling lama belum dicuci */
+    cuci?: UnitCuci[];
+    cuci_batas?: { kuning: number; merah: number };
 }
+
+interface UnitCuci {
+    no_unit: string;
+    tanggal: string | null;
+    /** Hari sejak terakhir dicuci; null = belum ada data */
+    hari: number | null;
+    level: 'hijau' | 'kuning' | 'merah' | null;
+}
+
+const CUCI_TONE = {
+    hijau: 'bg-success-soft text-success',
+    kuning: 'bg-warning-soft text-warning',
+    merah: 'bg-danger-soft text-danger',
+    none: 'bg-muted text-muted-foreground',
+} as const;
 
 interface Filters {
     start: string;
@@ -198,6 +216,14 @@ export default function DailySummary({
     const belum = digest.belum_p2h?.[day] ?? [];
     const tidakReady = digest.tidak_ready?.[day] ?? [];
     const bdUnits = digest.units.filter((u) => u.kondisi === 'tidak_layak');
+    const cuci = digest.cuci ?? [];
+    const cuciBatas = digest.cuci_batas ?? { kuning: 7, merah: 14 };
+    const cuciCount = {
+        hijau: cuci.filter((c) => c.level === 'hijau').length,
+        kuning: cuci.filter((c) => c.level === 'kuning').length,
+        merah: cuci.filter((c) => c.level === 'merah').length,
+        none: cuci.filter((c) => c.level === null).length,
+    };
 
     // Gambar ringkasan untuk grup WA — data hari yang dipilih (hari terakhir bila rentang)
     const handleShareImage = async () => {
@@ -247,7 +273,7 @@ export default function DailySummary({
         ).length;
 
         const canvas = await drawSummaryImage({
-            title: `Daily Report P2H ${jenis}`,
+            title: digest.jenis_unit ?? 'Semua Jenis Unit',
             meta: [
                 formatDate(new Date(`${day}T00:00:00`), { withDay: true }),
                 digest.site ? `Site ${digest.site}` : null,
@@ -271,6 +297,12 @@ export default function DailySummary({
                     (x) => x.overdue && x.status !== 'closed',
                 ).length,
             },
+            cuci: cuci.map((c) => ({
+                no_unit: c.no_unit,
+                hari: c.hari,
+                level: c.level,
+            })),
+            cuciBatas,
             kritis: dayUnits
                 .flatMap((u) =>
                     u.findings
@@ -287,6 +319,7 @@ export default function DailySummary({
                 {
                     label: 'P2H masuk',
                     icon: 'check',
+                    progress: pct,
                     value: String(dayUnits.length),
                     unit: `/ ${wajib}`,
                     sub:
@@ -433,6 +466,14 @@ export default function DailySummary({
             .map((x) => `${x.n} ${x.label}`)
             .join(', ');
         const bdStale = bdItems.filter((p) => p.stale).map((p) => p.no_unit);
+        // Kebersihan: digest sudah urut dari paling lama belum dicuci
+        const cuciLabel = (c: UnitCuci) => `${c.no_unit} (${c.hari} hari)`;
+        const cuciMerah = cuci
+            .filter((c) => c.level === 'merah')
+            .map(cuciLabel);
+        const cuciKuning = cuci
+            .filter((c) => c.level === 'kuning')
+            .map(cuciLabel);
 
         // Bagian "Perlu perhatian" hanya berisi hal yang perlu ditindaklanjuti
         const perhatian = [
@@ -446,6 +487,12 @@ export default function DailySummary({
             bdItems.length ? `- Progress perbaikan: ${progressRekap}` : null,
             bdStale.length
                 ? `- Tanpa update progress lebih dari ${STALE_HARI} hari: ${daftar(bdStale)}`
+                : null,
+            cuciMerah.length
+                ? `- Belum dicuci ${cuciBatas.merah} hari atau lebih: ${daftar(cuciMerah)}`
+                : null,
+            cuciKuning.length
+                ? `- Belum dicuci ${cuciBatas.kuning}–${cuciBatas.merah - 1} hari: ${daftar(cuciKuning)}`
                 : null,
         ].filter((l): l is string => l !== null);
 
@@ -773,6 +820,72 @@ export default function DailySummary({
                                                     {a.cta} ›
                                                 </span>
                                             </Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+
+                        <section className="rounded-xl bg-card p-4 shadow-sm lg:p-5">
+                            <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h2 className="text-[15px] font-semibold">
+                                    Kebersihan unit
+                                </h2>
+                                <span className="text-xs text-muted-foreground">
+                                    Hari sejak terakhir dicuci · kuning ≥{' '}
+                                    {cuciBatas.kuning} hari, merah ≥{' '}
+                                    {cuciBatas.merah} hari
+                                </span>
+                            </div>
+                            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+                                {(
+                                    [
+                                        ['merah', 'perlu dicuci'],
+                                        ['kuning', 'segera dicuci'],
+                                        ['hijau', 'bersih'],
+                                        ['none', 'belum ada data'],
+                                    ] as const
+                                ).map(([k, label]) => (
+                                    <span
+                                        key={k}
+                                        className={cn(
+                                            'rounded-full px-2.5 py-1 tnum',
+                                            CUCI_TONE[k],
+                                        )}
+                                    >
+                                        {cuciCount[k]} {label}
+                                    </span>
+                                ))}
+                            </div>
+                            {cuci.length === 0 ? (
+                                <p className="mt-3 text-sm text-muted-foreground">
+                                    Tidak ada unit aktif.
+                                </p>
+                            ) : (
+                                <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+                                    {cuci.map((c) => (
+                                        <li
+                                            key={c.no_unit}
+                                            className={cn(
+                                                'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm',
+                                                CUCI_TONE[c.level ?? 'none'],
+                                            )}
+                                            title={
+                                                c.tanggal
+                                                    ? `Terakhir dicuci ${formatDate(new Date(`${c.tanggal}T00:00:00`))}`
+                                                    : 'Belum ada data cuci'
+                                            }
+                                        >
+                                            <span className="truncate font-semibold text-foreground">
+                                                {c.no_unit}
+                                            </span>
+                                            <span className="shrink-0 text-xs font-semibold tnum">
+                                                {c.hari === null
+                                                    ? 'Belum ada data'
+                                                    : c.hari === 0
+                                                      ? 'Hari ini'
+                                                      : `${c.hari} hari`}
+                                            </span>
                                         </li>
                                     ))}
                                 </ul>
