@@ -198,6 +198,7 @@ export default function DailySummary({
             a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
         const dayUnits = digest.units.filter((u) => u.tanggal === day);
         const dayBd = dayUnits.filter((u) => u.kondisi === 'tidak_layak');
+        const dayFindings = dayUnits.flatMap((u) => u.findings);
         const belumHari = digest.belum_p2h_hari?.[day] ?? {};
         const jenis =
             digest.jenis_unit === 'Light Vehicle'
@@ -217,6 +218,34 @@ export default function DailySummary({
                 .filter(Boolean)
                 .join(' · '),
             caption: `${belum.length} unit belum P2H · ${bdTotal} unit BD · ${temuanCount} unit ada temuan`,
+            pct,
+            pa: Object.entries(digest.pa ?? {}).map(([label, r]) => ({
+                label,
+                pa: r.pa,
+                total: r.total,
+                bd: r.bd,
+            })),
+            temuan: {
+                open: dayFindings.filter((x) => x.status === 'open').length,
+                progress: dayFindings.filter((x) => x.status === 'progress')
+                    .length,
+                closed: dayFindings.filter((x) => x.status === 'closed').length,
+                overdue: dayFindings.filter(
+                    (x) => x.overdue && x.status !== 'closed',
+                ).length,
+            },
+            kritis: dayUnits
+                .flatMap((u) =>
+                    u.findings
+                        .filter((x) => x.kode_bahaya === 'AA')
+                        .map((x) => ({
+                            no_unit: u.no_unit,
+                            item: x.item,
+                            pic: x.pic,
+                            status: x.status,
+                        })),
+                )
+                .sort((a, b) => natural(a.no_unit, b.no_unit)),
             kpis: [
                 {
                     label: 'P2H masuk',
@@ -297,15 +326,80 @@ export default function DailySummary({
             footer: `Dibuat dari PIMS · ${new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}`,
         });
 
+        // Caption ringkas WA yang menyertai gambar; detail lengkap ada di gambar
+        const daftar = (units: string[], max = 8) =>
+            units.length > max
+                ? `${units.slice(0, max).join(', ')} +${units.length - max} lainnya`
+                : units.join(', ');
+        const belumLama = [...belum]
+            .sort(natural)
+            .filter((no) => {
+                const h = no in belumHari ? belumHari[no] : 1;
+
+                return h === null || h >= 2;
+            })
+            .map((no) => {
+                const h = belumHari[no];
+
+                return `${no} (${h === null ? '>30' : h} hr)`;
+            });
+        const aaUnits = [
+            ...new Set(
+                dayUnits
+                    .filter((u) =>
+                        u.findings.some((x) => x.kode_bahaya === 'AA'),
+                    )
+                    .map((u) => u.no_unit),
+            ),
+        ].sort(natural);
+        const bdList = [
+            ...dayBd.map((u) => u.no_unit),
+            ...tidakReady.map((t) => t.no_unit),
+        ].sort(natural);
+        const tOpen = dayFindings.filter((x) => x.status !== 'closed').length;
+        const tOverdue = dayFindings.filter(
+            (x) => x.overdue && x.status !== 'closed',
+        ).length;
+        const caption = [
+            `*Daily Report P2H ${jenis}*`,
+            [
+                formatDate(new Date(`${day}T00:00:00`), { withDay: true }),
+                digest.site ? `Site ${digest.site}` : null,
+            ]
+                .filter(Boolean)
+                .join(' · '),
+            '',
+            `✅ P2H masuk: *${dayUnits.length}/${wajib}*${pct === null ? '' : ` (${formatPercent(pct)})`}`,
+            `⏳ Belum P2H: *${belum.length}* unit` +
+                (belumLama.length
+                    ? `\n    ≥2 hari: ${daftar(belumLama, 6)}`
+                    : ''),
+            `⚠️ Ada temuan: *${temuanCount}* unit` +
+                (aaUnits.length ? ` · AA: ${daftar(aaUnits)}` : ''),
+            `🔧 BD / Tidak Ready: *${bdTotal}* unit` +
+                (bdList.length ? ` (${daftar(bdList)})` : '') +
+                (pa !== null ? `\n    PA: ${formatPercent(pa)}` : ''),
+            dayFindings.length
+                ? `📋 Temuan belum selesai: *${tOpen}*` +
+                  (tOverdue ? ` · overdue ${tOverdue}` : '')
+                : null,
+            '',
+            '_Detail per unit lihat gambar._',
+        ]
+            .filter((l) => l !== null)
+            .join('\n');
+
         try {
             const result = await shareSummaryImage(
                 canvas,
                 `ringkasan-p2h-${jenis.toLowerCase()}-${day}.png`,
+                caption,
             );
 
             if (result === 'downloaded') {
-                toast.success('Gambar diunduh', {
-                    description: 'Kirim gambar ke grup WhatsApp.',
+                toast.success('Gambar diunduh, ringkasan disalin', {
+                    description:
+                        'Kirim gambar ke grup WhatsApp lalu tempel ringkasan sebagai caption.',
                 });
             }
         } catch {
@@ -687,9 +781,10 @@ export default function DailySummary({
                                 Bagikan gambar
                             </Button>
                             <p className="text-xs text-muted-foreground">
-                                Gambar berisi ringkasan + tabel Sudah/Belum P2H
-                                dan unit BD. Di HP langsung ke menu bagikan; di
-                                laptop gambar diunduh.
+                                Gambar dashboard dikirim bersama caption ringkas
+                                (juga disalin ke clipboard). Di HP langsung ke
+                                menu bagikan; di laptop gambar diunduh, tempel
+                                caption saat mengirim.
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 Membuka wa.me dengan teks terisi. Anda yang
