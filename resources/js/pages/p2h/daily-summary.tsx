@@ -356,10 +356,6 @@ export default function DailySummary({
             ...dayBd.map((u) => u.no_unit),
             ...tidakReady.map((t) => t.no_unit),
         ].sort(natural);
-        const tOpen = dayFindings.filter((x) => x.status !== 'closed').length;
-        const tOverdue = dayFindings.filter(
-            (x) => x.overdue && x.status !== 'closed',
-        ).length;
         const caption = [
             `*Daily Report P2H ${jenis}*`,
             [
@@ -379,15 +375,9 @@ export default function DailySummary({
             `🔧 BD / Tidak Ready: *${bdTotal}* unit` +
                 (bdList.length ? ` (${daftar(bdList)})` : '') +
                 (pa !== null ? `\n    PA: ${formatPercent(pa)}` : ''),
-            dayFindings.length
-                ? `📋 Temuan belum selesai: *${tOpen}*` +
-                  (tOverdue ? ` · overdue ${tOverdue}` : '')
-                : null,
             '',
             '_Detail per unit lihat gambar._',
-        ]
-            .filter((l) => l !== null)
-            .join('\n');
+        ].join('\n');
 
         try {
             const result = await shareSummaryImage(
