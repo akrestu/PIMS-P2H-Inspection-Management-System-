@@ -69,6 +69,7 @@ type UnitRow = Counts & {
 
 type VendorGroup = {
     vendor: Pick<Vendor, 'id' | 'nama' | 'pic' | 'no_hp'> | null;
+    register: string | null;
     units: UnitRow[];
     total: Counts & { unit: number };
     invoice: {
@@ -401,6 +402,19 @@ export default function RentalInvoices({ rekap, vendors, filters }: Props) {
                                     {g.total.unit} unit
                                     {g.vendor?.pic ? ` · PIC ${g.vendor.pic}` : ''}
                                     {g.vendor?.no_hp ? ` · ${g.vendor.no_hp}` : ''}
+                                </span>
+                                <span
+                                    className={cn(
+                                        'rounded-full px-2 py-0.5 text-xs font-medium',
+                                        g.register
+                                            ? 'bg-muted text-foreground tnum'
+                                            : 'text-muted-foreground',
+                                    )}
+                                    title="Nomor register terbit saat laporan pertama kali diunduh"
+                                >
+                                    {g.register
+                                        ? `No. ${g.register}`
+                                        : 'No. register terbit saat laporan diunduh'}
                                 </span>
                                 <span className="ml-auto text-lg font-bold tnum">
                                     {formatRupiah(g.total.tagihan)}

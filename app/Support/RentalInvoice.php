@@ -61,9 +61,10 @@ final class RentalInvoice
         ));
 
         $invoices = VendorInvoice::where('periode', $bulan)->get()->keyBy('vendor_id');
+        $registers = RentalRegister::forPeriode($bulan);
 
         $vendors = $rows->groupBy(fn ($r) => $r['vendor']['id'] ?? 0)
-            ->map(function (Collection $vendorRows) use ($invoices) {
+            ->map(function (Collection $vendorRows) use ($invoices, $registers) {
                 $vendor = $vendorRows->first()['vendor'];
                 $sum = self::sum($vendorRows);
                 $invoice = $invoices->get($vendor['id'] ?? 0);
@@ -71,6 +72,7 @@ final class RentalInvoice
 
                 return [
                     'vendor' => $vendor,
+                    'register' => $registers->get($vendor['id'] ?? 0),
                     'units' => $vendorRows->values()->all(),
                     'total' => $sum,
                     'invoice' => $invoice ? [

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Rental;
 
 use App\Http\Controllers\Controller;
+use App\Models\RentalReportRegister;
 use App\Models\Vendor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,6 +61,12 @@ class VendorController extends Controller
             ]);
         }
 
+        if (RentalReportRegister::where('vendor_id', $vendor->id)->exists()) {
+            return back()->withErrors([
+                'vendor' => 'Vendor sudah memiliki nomor register laporan sehingga tidak bisa dihapus.',
+            ]);
+        }
+
         $nama = $vendor->nama;
         $vendor->delete();
 
@@ -73,10 +80,22 @@ class VendorController extends Controller
 
     private function validated(Request $request, ?Vendor $vendor = null): array
     {
-        return $request->validate([
+        if ($request->filled('kode')) {
+            $request->merge(['kode' => strtoupper(trim((string) $request->input('kode')))]);
+        }
+
+        $data = $request->validate([
             'nama' => ['required', 'string', 'max:255', Rule::unique('vendors', 'nama')->ignore($vendor?->id)],
+            'kode' => ['nullable', 'string', 'min:2', 'max:10', 'regex:/^[A-Z0-9]+$/', Rule::unique('vendors', 'kode')->ignore($vendor?->id)],
             'pic' => ['nullable', 'string', 'max:255'],
             'no_hp' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]*$/'],
-        ], ['no_hp.regex' => 'No. HP hanya boleh berisi angka, spasi, +, -, dan tanda kurung.']);
+        ], [
+            'no_hp.regex' => 'No. HP hanya boleh berisi angka, spasi, +, -, dan tanda kurung.',
+            'kode.regex' => 'Kode hanya boleh huruf dan angka tanpa spasi.',
+        ]);
+
+        $data['kode'] = ($data['kode'] ?? null) ?: null;
+
+        return $data;
     }
 }

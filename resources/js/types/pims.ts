@@ -19,6 +19,7 @@ export interface Site {
 export interface Vendor {
     id: number;
     nama: string;
+    kode: string | null;
     pic: string | null;
     no_hp: string | null;
     units_count?: number;

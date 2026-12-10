@@ -53,6 +53,10 @@
     <table class="meta">
         <tr><td><b>Periode</b></td><td>{{ $report['label'] }} ({{ $rekap['hari'] }} hari · {{ $rekap['shift_per_bulan'] }} shift)</td></tr>
         <tr><td><b>Vendor</b></td><td>{{ $report['vendor_filter'] ?? 'Semua vendor' }}</td></tr>
+        @php $nomor = collect($rekap['vendors'])->pluck('register')->filter()->values(); @endphp
+        @if ($nomor->isNotEmpty())
+            <tr><td><b>No. Register</b></td><td>{{ $nomor->implode(' · ') }}</td></tr>
+        @endif
         <tr><td><b>Dasar perhitungan</b></td><td>Tarif per shift = tarif bulanan ÷ {{ $rekap['shift_per_bulan'] }} shift. Shift Ready ditagih; shift BD dan bus tidak datang dipotong. Pembulatan rupiah pada total.</td></tr>
     </table>
 
@@ -64,6 +68,9 @@
 
     <h2>A. REKAP TAGIHAN</h2>
     @foreach ($rekap['vendors'] as $g)
+        @if (! empty($g['register']))
+            <div style="margin-top:8px"><b>No. Register:</b> {{ $g['register'] }}</div>
+        @endif
         <h3>{{ $g['vendor']['nama'] ?? 'Tanpa vendor' }}
             <span class="muted" style="font-weight:normal">
                 @if (! empty($g['vendor']['pic'])) · PIC {{ $g['vendor']['pic'] }} @endif

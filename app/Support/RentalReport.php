@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\RentalContract;
 use App\Models\RentalShiftLog;
+use App\Models\Vendor;
 use Illuminate\Support\Carbon;
 
 /**
@@ -15,9 +16,23 @@ final class RentalReport
     /**
      * @param  array{ttd1_nama?: ?string, ttd1_jabatan?: ?string, ttd2_nama?: ?string, ttd2_jabatan?: ?string}  $signers
      */
-    public static function build(string $bulan, ?int $vendorId, array $signers): array
+    public static function build(string $bulan, ?int $vendorId, array $signers, ?int $issuedBy = null, bool $issue = true): array
     {
         $rekap = RentalInvoice::forMonth($bulan, $vendorId);
+
+        // Terbitkan nomor register per vendor saat laporan diunduh (tetap bila diunduh ulang)
+        if ($issue) {
+            $vendorModels = Vendor::whereIn('id', collect($rekap['vendors'])->pluck('vendor.id')->filter())->get()->keyBy('id');
+
+            foreach ($rekap['vendors'] as $i => $group) {
+                $vendor = $vendorModels->get($group['vendor']['id'] ?? 0);
+
+                if ($vendor) {
+                    $rekap['vendors'][$i]['register'] = RentalRegister::issue($vendor, $bulan, $issuedBy)->nomor;
+                }
+            }
+        }
+
         $start = Carbon::createFromFormat('Y-m-d', "{$bulan}-01")->startOfDay();
         $end = $start->copy()->endOfMonth()->startOfDay();
         $unitIds = collect($rekap['vendors'])->flatMap(fn ($v) => collect($v['units'])->pluck('unit.id'))->all();

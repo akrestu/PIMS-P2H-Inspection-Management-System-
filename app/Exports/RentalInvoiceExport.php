@@ -46,10 +46,16 @@ class RentalInvoiceExport implements WithMultipleSheets
         $header = ['Vendor', 'No. Unit', 'Jenis', 'No. Kontrak', 'Tarif/Bulan', 'Shift Kontrak', 'Ready', 'BD', 'Tidak Datang',
             'Belum Diisi', 'Terlambat', 'Pengganti', 'Nilai Kontrak', 'Potongan', 'Tagihan'];
         $headerRows = [];
+        $registerRows = [];
         $totalRows = [];
         $money = [];
 
         foreach ($rekap['vendors'] as $g) {
+            if (! empty($g['register'])) {
+                $registerRows[] = count($rows) + 1;
+                $rows[] = ["No. Register: {$g['register']}"];
+            }
+
             $headerRows[] = count($rows) + 1;
             $rows[] = $header;
 
@@ -96,7 +102,11 @@ class RentalInvoiceExport implements WithMultipleSheets
         $rows[] = [$s1['nama'] ?: '(..............................)', '', '', '', '', '', '', '', '', '', $s2['nama'] ?: '(..............................)'];
         $rows[] = [$s1['jabatan'], '', '', '', '', '', '', '', '', '', $s2['jabatan']];
 
-        return self::sheet('Rekap', $rows, function (Worksheet $sheet) use ($headerRows, $totalRows, $money, $grandRow, $signRow) {
+        return self::sheet('Rekap', $rows, function (Worksheet $sheet) use ($headerRows, $registerRows, $totalRows, $money, $grandRow, $signRow) {
+            foreach ($registerRows as $rr) {
+                $sheet->getStyle("A{$rr}")->getFont()->setBold(true);
+            }
+
             $sheet->mergeCells('A1:O1');
             $sheet->mergeCells('A2:O2');
             $sheet->mergeCells('A3:O3');

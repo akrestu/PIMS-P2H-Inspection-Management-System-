@@ -40,6 +40,7 @@ function VendorDialog({
 }) {
     const form = useForm({
         nama: vendor?.nama ?? '',
+        kode: vendor?.kode ?? '',
         pic: vendor?.pic ?? '',
         no_hp: vendor?.no_hp ?? '',
     });
@@ -83,6 +84,22 @@ function VendorDialog({
                             required
                         />
                         <InputError message={form.errors.nama} />
+                    </div>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="kode">Kode register</Label>
+                        <Input
+                            id="kode"
+                            value={form.data.kode}
+                            onChange={(e) =>
+                                form.setData('kode', e.target.value.toUpperCase())
+                            }
+                            placeholder="Contoh: MJT (kosongkan = singkatan nama)"
+                            maxLength={10}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Dipakai di nomor laporan: RTL/KODE/bulan/tahun/urut.
+                        </p>
+                        <InputError message={form.errors.kode} />
                     </div>
                     <div className="grid gap-1.5">
                         <Label htmlFor="pic">PIC</Label>
@@ -244,6 +261,11 @@ export default function RentalVendors({ vendors, filters }: Props) {
                                         <TableRow key={v.id}>
                                             <TableCell className="pl-4 font-semibold">
                                                 {v.nama}
+                                                {v.kode && (
+                                                    <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                                        {v.kode}
+                                                    </span>
+                                                )}
                                             </TableCell>
                                             <TableCell>{v.pic || '—'}</TableCell>
                                             <TableCell className="tnum">

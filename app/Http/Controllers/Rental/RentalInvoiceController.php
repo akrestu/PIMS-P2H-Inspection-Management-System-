@@ -38,7 +38,7 @@ class RentalInvoiceController extends Controller
     public function pdf(Request $request): HttpResponse
     {
         [$bulan, $vendorId, $signers] = $this->reportParams($request);
-        $report = RentalReport::build($bulan, $vendorId, $signers);
+        $report = RentalReport::build($bulan, $vendorId, $signers, $request->user()->id);
 
         return Pdf::loadView('pdf.rental_invoice_report', ['report' => $report])
             ->setPaper('a4', 'landscape')
@@ -51,7 +51,7 @@ class RentalInvoiceController extends Controller
         [$bulan, $vendorId, $signers] = $this->reportParams($request);
 
         return Excel::download(
-            new RentalInvoiceExport(RentalReport::build($bulan, $vendorId, $signers)),
+            new RentalInvoiceExport(RentalReport::build($bulan, $vendorId, $signers, $request->user()->id)),
             "laporan-tagihan-rental-{$bulan}.xlsx",
         );
     }
