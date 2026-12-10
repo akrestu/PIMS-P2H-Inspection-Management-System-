@@ -18,6 +18,7 @@ import {
     MapPin,
     MessageSquareText,
     Radio,
+    Receipt,
     Settings2,
     ShieldCheck,
     Timer,
@@ -150,6 +151,11 @@ export function useShellNavigation() {
             href: '/rental/shifts',
             icon: ClipboardList,
         },
+        rentalInvoices: {
+            title: 'Rekap tagihan',
+            href: '/rental/invoices',
+            icon: Receipt,
+        },
         rentalContracts: {
             title: 'Kontrak unit',
             href: '/rental/contracts',
@@ -206,6 +212,7 @@ export function useShellNavigation() {
                       label: 'Rental',
                       items: [
                           item.rentalShifts,
+                          item.rentalInvoices,
                           item.rentalContracts,
                           item.vendors,
                       ],

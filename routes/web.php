@@ -18,6 +18,7 @@ use App\Http\Controllers\P2hPeriodReportController;
 use App\Http\Controllers\P2hSessionController;
 use App\Http\Controllers\PublicReportController;
 use App\Http\Controllers\Rental\RentalContractController;
+use App\Http\Controllers\Rental\RentalInvoiceController;
 use App\Http\Controllers\Rental\RentalShiftController;
 use App\Http\Controllers\Rental\VendorController;
 use App\Http\Controllers\SiteController;
@@ -177,6 +178,8 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/contracts/{contract}', [RentalContractController::class, 'destroy'])->name('contracts.destroy');
             Route::get('/shifts', [RentalShiftController::class, 'index'])->name('shifts.index');
             Route::post('/shifts', [RentalShiftController::class, 'store'])->name('shifts.store');
+            Route::get('/invoices', [RentalInvoiceController::class, 'index'])->name('invoices.index');
+            Route::post('/invoices/vendor', [RentalInvoiceController::class, 'saveVendorInvoice'])->name('invoices.vendor');
         });
 
         // Approve massal P2H LV yang menumpuk karena PIC tidak merespons
