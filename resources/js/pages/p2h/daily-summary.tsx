@@ -15,6 +15,8 @@ import { generateAi } from '@/actions/App/Http/Controllers/P2hDailySummaryContro
 import InputError from '@/components/input-error';
 import { KpiCard } from '@/components/pims/kpi';
 import { PageHeader } from '@/components/pims/page-header';
+import { ShareImageDialog } from '@/components/pims/share-image-dialog';
+import type { ShareImagePayload } from '@/components/pims/share-image-dialog';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -147,6 +149,8 @@ export default function DailySummary({
 }: Props) {
     const [text, setText] = useState(template);
     const [source, setSource] = useState<'template' | 'ai'>('template');
+    const [sharePayload, setSharePayload] =
+        useState<ShareImagePayload | null>(null);
     const [, copy] = useClipboard();
     const { share } = useWhatsAppShare();
     const http = useHttp<Filters, AiResponse>({ ...filters });
@@ -525,10 +529,11 @@ export default function DailySummary({
                 caption,
             );
 
-            if (result === 'downloaded') {
-                toast.success('Gambar diunduh, ringkasan disalin', {
-                    description:
-                        'Kirim gambar ke grup WhatsApp lalu tempel ringkasan sebagai caption.',
+            if (result.status === 'fallback') {
+                setSharePayload({
+                    blob: result.blob,
+                    filename: result.filename,
+                    caption,
                 });
             }
         } catch {
@@ -989,6 +994,10 @@ export default function DailySummary({
                     </aside>
                 </div>
             </div>
+            <ShareImageDialog
+                payload={sharePayload}
+                onClose={() => setSharePayload(null)}
+            />
         </>
     );
 }

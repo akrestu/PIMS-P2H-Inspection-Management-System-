@@ -1267,14 +1267,18 @@ function formatNum(v: number): string {
 /**
  * Bagikan gambar + caption ringkas lewat menu share (HP); WhatsApp memakai
  * `text` sebagai caption gambar. Bila share file tidak didukung (laptop),
- * gambar diunduh. Caption juga disalin ke clipboard sebagai cadangan,
- * karena sebagian aplikasi mengabaikan teks saat berbagi file.
+ * mengembalikan `fallback` agar pemanggil menampilkan dialog salin gambar,
+ * salin caption, dan buka WhatsApp. Saat share didukung, caption juga
+ * disalin ke clipboard karena sebagian aplikasi mengabaikan teks.
  */
 export async function shareSummaryImage(
     canvas: HTMLCanvasElement,
     filename: string,
     caption?: string,
-): Promise<'shared' | 'downloaded' | 'cancelled'> {
+): Promise<
+    | { status: 'shared' | 'cancelled' }
+    | { status: 'fallback'; blob: Blob; filename: string }
+> {
     const blob = await new Promise<Blob | null>((r) =>
         canvas.toBlob(r, 'image/png'),
     );
@@ -1285,33 +1289,89 @@ export async function shareSummaryImage(
 
     const file = new File([blob], filename, { type: 'image/png' });
 
-    if (caption) {
-        await navigator.clipboard?.writeText(caption).catch(() => undefined);
-    }
-
     if (navigator.canShare?.({ files: [file] })) {
+        if (caption) {
+            await navigator.clipboard
+                ?.writeText(caption)
+                .catch(() => undefined);
+        }
+
         try {
             await navigator.share(
                 caption ? { files: [file], text: caption } : { files: [file] },
             );
 
-            return 'shared';
+            return { status: 'shared' };
         } catch (e) {
             if ((e as DOMException).name === 'AbortError') {
-                return 'cancelled';
+                return { status: 'cancelled' };
             }
-            // Share gagal karena alasan lain → lanjut unduh
+            // Share gagal karena alasan lain → dialog cadangan
         }
     }
 
+    // Laptop/desktop: pemanggil menampilkan dialog salin & kirim
+    return { status: 'fallback', blob, filename };
+}
+
+/** Unduh blob sebagai file. */
+export function downloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
-    return 'downloaded';
+/** Salin gambar PNG ke clipboard (butuh HTTPS/localhost). */
+export async function copyImageToClipboard(blob: Blob): Promise<boolean> {
+    if (
+        !window.isSecureContext ||
+        !navigator.clipboard?.write ||
+        typeof ClipboardItem === 'undefined'
+    ) {
+        return false;
+    }
+
+    try {
+        await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob }),
+        ]);
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Salin teks; cadangan execCommand untuk halaman non-HTTPS. */
+export async function copyText(text: string): Promise<boolean> {
+    if (window.isSecureContext && navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+
+            return true;
+        } catch {
+            // lanjut ke cadangan
+        }
+    }
+
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+
+    try {
+        return document.execCommand('copy');
+    } catch {
+        return false;
+    } finally {
+        ta.remove();
+    }
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
