@@ -225,8 +225,8 @@ export function ShellSidebar() {
                                 <span className="text-base leading-tight font-extrabold tracking-[-0.01em]">
                                     PIMS
                                 </span>
-                                <span className="truncate text-[11px] font-normal text-muted-foreground">
-                                    P2H Management
+                                <span className="text-[11px] leading-tight font-normal text-muted-foreground">
+                                    P2H & Inspection Management System
                                 </span>
                             </span>
                             {isManager && (

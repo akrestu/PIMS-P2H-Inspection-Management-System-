@@ -119,7 +119,7 @@ export default function PublicP2hReport({
                     <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
                         <div>
                             <p className="text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                                PIMS · P2H Management System
+                                PIMS · P2H &amp; Inspection Management System
                             </p>
                             <h1 className="text-2xl font-extrabold tracking-[-0.02em] lg:text-[28px]">
                                 Rekap P2H {bulanLabel}

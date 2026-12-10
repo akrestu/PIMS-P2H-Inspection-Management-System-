@@ -115,6 +115,6 @@
         @endforeach
     </table>
 
-    <div class="footer">Dicetak {{ now()->format('d/m/Y H:i') }} · PIMS - P2H Management System</div>
+    <div class="footer">Dicetak {{ now()->format('d/m/Y H:i') }} · PIMS - P2H & Inspection Management System</div>
 </body>
 </html>

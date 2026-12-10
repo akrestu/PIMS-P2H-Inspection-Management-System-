@@ -307,7 +307,7 @@ class PeriodP2hReport
 
         $lines[] = '';
         $lines[] = '━━━━━━━━━━━━━━━';
-        $lines[] = '_PIMS - P2H Management System_';
+        $lines[] = '_PIMS - P2H & Inspection Management System_';
 
         return implode("\n", $lines);
     }
