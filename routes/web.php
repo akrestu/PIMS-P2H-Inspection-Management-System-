@@ -17,6 +17,8 @@ use App\Http\Controllers\P2hFindingController;
 use App\Http\Controllers\P2hPeriodReportController;
 use App\Http\Controllers\P2hSessionController;
 use App\Http\Controllers\PublicReportController;
+use App\Http\Controllers\Rental\RentalContractController;
+use App\Http\Controllers\Rental\VendorController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\UnitAnalyticsController;
 use App\Http\Controllers\UnitController;
@@ -162,6 +164,18 @@ Route::middleware(['auth'])->group(function () {
 
     // Admin only
     Route::middleware(['role:admin'])->group(function () {
+        // Unit rental: vendor & periode kontrak bertarif
+        Route::prefix('rental')->name('rental.')->group(function () {
+            Route::get('/vendors', [VendorController::class, 'index'])->name('vendors.index');
+            Route::post('/vendors', [VendorController::class, 'store'])->name('vendors.store');
+            Route::put('/vendors/{vendor}', [VendorController::class, 'update'])->name('vendors.update');
+            Route::delete('/vendors/{vendor}', [VendorController::class, 'destroy'])->name('vendors.destroy');
+            Route::get('/contracts', [RentalContractController::class, 'index'])->name('contracts.index');
+            Route::post('/contracts', [RentalContractController::class, 'store'])->name('contracts.store');
+            Route::put('/contracts/{contract}', [RentalContractController::class, 'update'])->name('contracts.update');
+            Route::delete('/contracts/{contract}', [RentalContractController::class, 'destroy'])->name('contracts.destroy');
+        });
+
         // Approve massal P2H LV yang menumpuk karena PIC tidak merespons
         Route::post('/p2h/approvals/bulk-approve', [P2hApprovalController::class, 'bulkApprove'])
             ->middleware('throttle:5,1')

@@ -4,10 +4,12 @@ import {
     Activity,
     BarChart3,
     Bell,
+    Building2,
     CalendarCheck,
     Car,
     ClipboardCheck,
     ClipboardPlus,
+    FileSignature,
     FileText,
     History,
     House,
@@ -142,6 +144,12 @@ export function useShellNavigation() {
         units: { title: 'Unit', href: '/units', icon: Car },
         sites: { title: 'Site', href: '/sites', icon: MapPin },
         users: { title: 'Pengguna & driver', href: '/users', icon: Users },
+        rentalContracts: {
+            title: 'Kontrak unit',
+            href: '/rental/contracts',
+            icon: FileSignature,
+        },
+        vendors: { title: 'Vendor', href: '/rental/vendors', icon: Building2 },
         audit: { title: 'Audit log', href: '/audit-log', icon: ShieldCheck },
         settings: {
             title: 'Pengaturan',
@@ -187,7 +195,13 @@ export function useShellNavigation() {
               ? [{ label: 'Laporan', items: [item.pa] }]
               : []),
         ...(isAdmin
-            ? [{ label: 'Admin', items: [item.audit, item.settings] }]
+            ? [
+                  {
+                      label: 'Rental',
+                      items: [item.rentalContracts, item.vendors],
+                  },
+                  { label: 'Admin', items: [item.audit, item.settings] },
+              ]
             : []),
     ];
 

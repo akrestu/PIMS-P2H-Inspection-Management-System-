@@ -12,6 +12,7 @@ use App\Models\P2hSession;
 use App\Models\P2hUserEntry;
 use App\Models\Site;
 use App\Models\Unit;
+use App\Models\Vendor;
 use App\Support\P2hFileStorage;
 use App\Support\UnitStatus;
 use Illuminate\Http\RedirectResponse;
@@ -39,7 +40,9 @@ class UnitController extends Controller
             }])
             ->when($request->search, fn ($q) => $q->where('no_unit', 'like', "%{$request->search}%"))
             ->when($request->jenis_unit, fn ($q) => $q->where('jenis_unit', $request->jenis_unit))
-            ->when($request->status, fn ($q) => $q->where('status', $request->status));
+            ->when($request->status, fn ($q) => $q->where('status', $request->status))
+            ->when(in_array($request->ownership, ['asset', 'rental'], true), fn ($q) => $q->where('ownership', $request->ownership))
+            ->with('vendor:id,nama');
 
         $sort = $this->applySort($query, $request, [
             'no_unit' => 'no_unit',
@@ -59,9 +62,13 @@ class UnitController extends Controller
             // Tab Aktif · n / Sampah · n (MasterUnit-Desktop.png)
             'tabCounts' => ['aktif' => Unit::count(), 'sampah' => Unit::onlyTrashed()->count()],
             'units' => $units,
-            'filters' => $request->only(['search', 'jenis_unit', 'status', 'sort', 'dir']),
+            'filters' => $request->only(['search', 'jenis_unit', 'status', 'ownership', 'sort', 'dir']),
             'sort' => $sort,
             'sites' => Site::active()->orderBy('name')->get(['id', 'name']),
+            // Kepemilikan/vendor hanya diatur admin
+            'vendors' => $request->user()->hasRole('admin')
+                ? Vendor::orderBy('nama')->get(['id', 'nama'])
+                : null,
         ]);
     }
 
@@ -105,7 +112,7 @@ class UnitController extends Controller
 
     public function store(StoreUnitRequest $request): RedirectResponse
     {
-        $unit = Unit::create($request->validated());
+        $unit = Unit::create($request->unitData());
 
         activity('unit')
             ->causedBy(auth()->user())
@@ -128,7 +135,7 @@ class UnitController extends Controller
 
     public function update(StoreUnitRequest $request, Unit $unit): RedirectResponse
     {
-        $unit->update($request->validated());
+        $unit->update($request->unitData());
 
         activity('unit')
             ->causedBy(auth()->user())

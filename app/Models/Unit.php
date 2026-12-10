@@ -13,11 +13,26 @@ class Unit extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['no_unit', 'jenis_unit', 'no_lambung', 'status', 'department', 'site_id'];
+    protected $fillable = ['no_unit', 'jenis_unit', 'no_lambung', 'status', 'department', 'site_id', 'ownership', 'vendor_id'];
 
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
+    }
+
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class);
+    }
+
+    public function rentalContracts(): HasMany
+    {
+        return $this->hasMany(RentalContract::class)->orderBy('mulai');
+    }
+
+    public function scopeRental(Builder $query): Builder
+    {
+        return $query->where($query->qualifyColumn('ownership'), 'rental');
     }
 
     public function p2hSessions(): HasMany

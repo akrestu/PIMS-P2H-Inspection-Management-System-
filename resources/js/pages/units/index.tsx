@@ -63,7 +63,12 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import type { Site, Unit, UnitDowntimeLogSummary } from '@/types/pims';
+import type {
+    Site,
+    Unit,
+    UnitDowntimeLogSummary,
+    Vendor,
+} from '@/types/pims';
 
 /* ─────────────────────────── Types ─────────────────────────── */
 interface PaginatedData {
@@ -78,11 +83,15 @@ interface Filters {
     search?: string;
     jenis_unit?: string;
     status?: string;
+    ownership?: string;
 }
+type VendorOption = Pick<Vendor, 'id' | 'nama'>;
 interface Props {
     units: PaginatedData;
     filters: Filters;
     sites: Site[];
+    /** Hanya untuk admin; null = kepemilikan/vendor tidak bisa diubah. */
+    vendors: VendorOption[] | null;
     tabCounts: { aktif: number; sampah: number };
 }
 
@@ -90,11 +99,13 @@ interface Props {
 function UnitFormDialog({
     unit,
     sites,
+    vendors,
     open,
     onOpenChange,
 }: {
     unit?: Unit;
     sites: Site[];
+    vendors: VendorOption[] | null;
     open: boolean;
     onOpenChange: (o: boolean) => void;
 }) {
@@ -105,6 +116,8 @@ function UnitFormDialog({
         status: unit?.status ?? 'active',
         department: unit?.department ?? '',
         site_id: unit?.site_id ?? null,
+        ownership: unit?.ownership ?? 'asset',
+        vendor_id: unit?.vendor_id ?? null,
     });
 
     useEffect(() => {
@@ -115,6 +128,8 @@ function UnitFormDialog({
             status: unit?.status ?? 'active',
             department: unit?.department ?? '',
             site_id: unit?.site_id ?? null,
+            ownership: unit?.ownership ?? 'asset',
+            vendor_id: unit?.vendor_id ?? null,
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [unit?.id]);
@@ -288,6 +303,86 @@ function UnitFormDialog({
                                 <p className="text-xs text-destructive">
                                     {errors.department}
                                 </p>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Kepemilikan & vendor (admin) */}
+                    {vendors && (
+                        <div className="space-y-1.5">
+                            <Label className="text-sm font-medium">
+                                Kepemilikan
+                            </Label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {(['asset', 'rental'] as const).map((o) => (
+                                    <button
+                                        key={o}
+                                        type="button"
+                                        onClick={() => setData('ownership', o)}
+                                        className={`rounded-lg border-2 px-3 py-2 text-sm font-medium transition-all ${
+                                            data.ownership === o
+                                                ? 'border-primary bg-muted text-foreground'
+                                                : 'border-border text-muted-foreground hover:border-foreground/30'
+                                        }`}
+                                    >
+                                        {o === 'asset' ? 'Asset' : 'Rental'}
+                                    </button>
+                                ))}
+                            </div>
+                            {data.ownership === 'rental' && (
+                                <div className="space-y-1.5 pt-1">
+                                    <Label
+                                        htmlFor="vendor_id"
+                                        className="text-sm font-medium"
+                                    >
+                                        Vendor{' '}
+                                        <span className="text-destructive">
+                                            *
+                                        </span>
+                                    </Label>
+                                    <Select
+                                        value={
+                                            data.vendor_id
+                                                ? String(data.vendor_id)
+                                                : ''
+                                        }
+                                        onValueChange={(v) =>
+                                            setData('vendor_id', Number(v))
+                                        }
+                                    >
+                                        <SelectTrigger
+                                            id="vendor_id"
+                                            className="h-10 w-full"
+                                        >
+                                            <SelectValue placeholder="Pilih vendor..." />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {vendors.map((v) => (
+                                                <SelectItem
+                                                    key={v.id}
+                                                    value={String(v.id)}
+                                                >
+                                                    {v.nama}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {vendors.length === 0 && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Belum ada vendor. Tambahkan dulu di
+                                            menu Rental › Vendor.
+                                        </p>
+                                    )}
+                                    <p className="text-xs text-muted-foreground">
+                                        Periode kontrak & tarif diatur di menu
+                                        Rental › Kontrak unit.
+                                    </p>
+                                    {errors.vendor_id && (
+                                        <p className="text-xs text-destructive">
+                                            {errors.vendor_id}
+                                        </p>
+                                    )}
+                                </div>
                             )}
                         </div>
                     )}
@@ -876,11 +971,15 @@ export default function UnitsIndex({
     units,
     filters,
     sites,
+    vendors,
     tabCounts,
 }: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
     const [jenisFilter, setJenisFilter] = useState(filters.jenis_unit ?? '');
     const [statusFilter, setStatusFilter] = useState(filters.status ?? '');
+    const [ownershipFilter, setOwnershipFilter] = useState(
+        filters.ownership ?? '',
+    );
 
     // Sheet & Dialog state
     const [sheetOpen, setSheetOpen] = useState(false);
@@ -907,45 +1006,62 @@ export default function UnitsIndex({
 
     // Debounce search
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const applyFilters = useCallback((s: string, j: string, st: string) => {
-        if (debounceRef.current) {
-            clearTimeout(debounceRef.current);
-        }
+    const applyFilters = useCallback(
+        (s: string, j: string, st: string, o: string) => {
+            if (debounceRef.current) {
+                clearTimeout(debounceRef.current);
+            }
 
-        debounceRef.current = setTimeout(() => {
-            router.get(
-                '/units',
-                { search: s, jenis_unit: j, status: st, ...sortParams() },
-                { preserveState: true, replace: true },
-            );
-        }, 350);
-    }, []);
+            debounceRef.current = setTimeout(() => {
+                router.get(
+                    '/units',
+                    {
+                        search: s,
+                        jenis_unit: j,
+                        status: st,
+                        ownership: o,
+                        ...sortParams(),
+                    },
+                    { preserveState: true, replace: true },
+                );
+            }, 350);
+        },
+        [],
+    );
 
     const handleSearch = (val: string) => {
         setSearch(val);
-        applyFilters(val, jenisFilter, statusFilter);
+        applyFilters(val, jenisFilter, statusFilter, ownershipFilter);
     };
 
     const handleJenis = (val: string) => {
         const next = jenisFilter === val ? '' : val;
         setJenisFilter(next);
-        applyFilters(search, next, statusFilter);
+        applyFilters(search, next, statusFilter, ownershipFilter);
     };
 
     const handleStatus = (val: string) => {
         const next = statusFilter === val ? '' : val;
         setStatusFilter(next);
-        applyFilters(search, jenisFilter, next);
+        applyFilters(search, jenisFilter, next, ownershipFilter);
+    };
+
+    const handleOwnership = (val: string) => {
+        const next = ownershipFilter === val ? '' : val;
+        setOwnershipFilter(next);
+        applyFilters(search, jenisFilter, statusFilter, next);
     };
 
     const resetFilters = () => {
         setSearch('');
         setJenisFilter('');
         setStatusFilter('');
+        setOwnershipFilter('');
         router.get('/units', {}, { preserveState: false });
     };
 
-    const hasActiveFilters = search || jenisFilter || statusFilter;
+    const hasActiveFilters =
+        search || jenisFilter || statusFilter || ownershipFilter;
 
     const openAdd = () => {
         setEditUnit(undefined);
@@ -1138,6 +1254,31 @@ export default function UnitsIndex({
                             ))}
                         </div>
 
+                        <Separator
+                            orientation="vertical"
+                            className="hidden h-7 sm:block"
+                        />
+
+                        {/* Kepemilikan Filter pills */}
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-medium text-muted-foreground">
+                                Kepemilikan:
+                            </span>
+                            {(['asset', 'rental'] as const).map((o) => (
+                                <button
+                                    key={o}
+                                    onClick={() => handleOwnership(o)}
+                                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                        ownershipFilter === o
+                                            ? 'border-primary bg-primary text-primary-foreground'
+                                            : 'border-border hover:border-foreground/30'
+                                    }`}
+                                >
+                                    {o === 'asset' ? 'Asset' : 'Rental'}
+                                </button>
+                            ))}
+                        </div>
+
                         {/* Reset */}
                         {hasActiveFilters && (
                             <Tooltip>
@@ -1279,6 +1420,16 @@ export default function UnitsIndex({
                                                     <span className="font-semibold tnum">
                                                         {unit.no_unit}
                                                     </span>
+                                                    {unit.ownership ===
+                                                        'rental' && (
+                                                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                                                            <span className="mr-1 rounded bg-info-soft px-1.5 py-px font-medium text-info">
+                                                                Rental
+                                                            </span>
+                                                            {unit.vendor
+                                                                ?.nama ?? ''}
+                                                        </span>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     <span className="inline-flex items-center gap-1.5 text-sm">
@@ -1463,6 +1614,7 @@ export default function UnitsIndex({
                 key={editUnit?.id ?? 'add'}
                 unit={editUnit}
                 sites={sites}
+                vendors={vendors}
                 open={sheetOpen}
                 onOpenChange={(o) => {
                     setSheetOpen(o);

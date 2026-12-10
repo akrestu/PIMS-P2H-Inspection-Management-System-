@@ -32,6 +32,20 @@ export function formatNumber(
     );
 }
 
+/** Rupiah tanpa desimal: `15000000` → `Rp 15.000.000`. */
+export function formatRupiah(
+    value: number | string | null | undefined,
+    maximumFractionDigits = 0,
+): string {
+    const n = typeof value === 'string' ? Number(value) : value;
+
+    if (n === null || n === undefined || Number.isNaN(n)) {
+        return '—';
+    }
+
+    return `Rp ${new Intl.NumberFormat(LOCALE, { maximumFractionDigits }).format(n)}`;
+}
+
 /** Hour meter / KM — selalu 1 desimal: `12481` → `12.481,0`. */
 export function formatHM(value: number | string | null | undefined): string {
     const n = typeof value === 'string' ? Number(value) : value;

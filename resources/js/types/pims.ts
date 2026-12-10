@@ -16,6 +16,24 @@ export interface Site {
     updated_at?: string;
 }
 
+export interface Vendor {
+    id: number;
+    nama: string;
+    pic: string | null;
+    no_hp: string | null;
+    units_count?: number;
+}
+
+export interface RentalContract {
+    id: number;
+    unit_id: number;
+    no_kontrak: string | null;
+    mulai: string;
+    selesai: string | null;
+    tarif_bulanan: string;
+    keterangan: string | null;
+}
+
 export interface Unit {
     id: number;
     no_unit: string;
@@ -25,6 +43,9 @@ export interface Unit {
     department: string | null;
     site_id: number | null;
     site?: Pick<Site, 'id' | 'name'> | null;
+    ownership?: 'asset' | 'rental';
+    vendor_id?: number | null;
+    vendor?: Pick<Vendor, 'id' | 'nama'> | null;
     created_at?: string;
     updated_at?: string;
     downtime_logs?: UnitDowntimeLogSummary[];
