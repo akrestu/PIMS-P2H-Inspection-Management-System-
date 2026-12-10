@@ -8,6 +8,7 @@ import {
     CalendarCheck,
     Car,
     ClipboardCheck,
+    ClipboardList,
     ClipboardPlus,
     FileSignature,
     FileText,
@@ -144,6 +145,11 @@ export function useShellNavigation() {
         units: { title: 'Unit', href: '/units', icon: Car },
         sites: { title: 'Site', href: '/sites', icon: MapPin },
         users: { title: 'Pengguna & driver', href: '/users', icon: Users },
+        rentalShifts: {
+            title: 'Status shift',
+            href: '/rental/shifts',
+            icon: ClipboardList,
+        },
         rentalContracts: {
             title: 'Kontrak unit',
             href: '/rental/contracts',
@@ -198,7 +204,11 @@ export function useShellNavigation() {
             ? [
                   {
                       label: 'Rental',
-                      items: [item.rentalContracts, item.vendors],
+                      items: [
+                          item.rentalShifts,
+                          item.rentalContracts,
+                          item.vendors,
+                      ],
                   },
                   { label: 'Admin', items: [item.audit, item.settings] },
               ]

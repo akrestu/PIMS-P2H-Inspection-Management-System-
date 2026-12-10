@@ -30,6 +30,11 @@ class Unit extends Model
         return $this->hasMany(RentalContract::class)->orderBy('mulai');
     }
 
+    public function rentalShiftLogs(): HasMany
+    {
+        return $this->hasMany(RentalShiftLog::class);
+    }
+
     public function scopeRental(Builder $query): Builder
     {
         return $query->where($query->qualifyColumn('ownership'), 'rental');
