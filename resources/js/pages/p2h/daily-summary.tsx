@@ -15,8 +15,6 @@ import { generateAi } from '@/actions/App/Http/Controllers/P2hDailySummaryContro
 import InputError from '@/components/input-error';
 import { KpiCard } from '@/components/pims/kpi';
 import { PageHeader } from '@/components/pims/page-header';
-import { ShareImageDialog } from '@/components/pims/share-image-dialog';
-import type { ShareImagePayload } from '@/components/pims/share-image-dialog';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -29,7 +27,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { useWhatsAppShare } from '@/hooks/use-whatsapp-share';
 import { formatDate, formatPercent } from '@/lib/format';
-import { drawSummaryImage, shareSummaryImage } from '@/lib/p2h-summary-image';
+import {
+    copyText,
+    downloadBlob,
+    drawSummaryImage,
+    shareSummaryImage,
+} from '@/lib/p2h-summary-image';
 import type { DowntimeProgressStatus } from '@/lib/p2h-summary-image';
 import { cn } from '@/lib/utils';
 
@@ -149,8 +152,6 @@ export default function DailySummary({
 }: Props) {
     const [text, setText] = useState(template);
     const [source, setSource] = useState<'template' | 'ai'>('template');
-    const [sharePayload, setSharePayload] =
-        useState<ShareImagePayload | null>(null);
     const [, copy] = useClipboard();
     const { share } = useWhatsAppShare();
     const http = useHttp<Filters, AiResponse>({ ...filters });
@@ -230,7 +231,8 @@ export default function DailySummary({
     };
 
     // Gambar ringkasan untuk grup WA — data hari yang dipilih (hari terakhir bila rentang)
-    const handleShareImage = async () => {
+    // captionOnly: hanya salin caption ringkas tanpa membuat gambar
+    const handleShareImage = async (captionOnly = false) => {
         const natural = (a: string, b: string) =>
             a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' });
         const dayUnits = digest.units.filter((u) => u.tanggal === day);
@@ -276,7 +278,9 @@ export default function DailySummary({
             (u) => u.kondisi !== 'tidak_layak' && u.findings.length > 0,
         ).length;
 
-        const canvas = await drawSummaryImage({
+        const canvas = captionOnly
+            ? null
+            : await drawSummaryImage({
             title: digest.jenis_unit ?? 'Semua Jenis Unit',
             meta: [
                 formatDate(new Date(`${day}T00:00:00`), { withDay: true }),
@@ -522,6 +526,18 @@ export default function DailySummary({
             '_Rincian per unit terlampir pada gambar._',
         ].join('\n');
 
+        if (!canvas) {
+            if (await copyText(caption)) {
+                toast.success('Caption ringkasan disalin', {
+                    description: 'Tempelkan di grup WhatsApp.',
+                });
+            } else {
+                toast.error('Gagal menyalin ke clipboard');
+            }
+
+            return;
+        }
+
         try {
             const result = await shareSummaryImage(
                 canvas,
@@ -530,10 +546,10 @@ export default function DailySummary({
             );
 
             if (result.status === 'fallback') {
-                setSharePayload({
-                    blob: result.blob,
-                    filename: result.filename,
-                    caption,
+                downloadBlob(result.blob, result.filename);
+                toast.success('Gambar diunduh', {
+                    description:
+                        'Lampirkan di WhatsApp; gunakan Salin summary untuk caption.',
                 });
             }
         } catch {
@@ -972,19 +988,27 @@ export default function DailySummary({
                                     Buka WhatsApp
                                 </Button>
                             </div>
-                            <Button
-                                variant="secondary"
-                                className="w-full"
-                                onClick={handleShareImage}
-                            >
-                                <ImageDown />
-                                Bagikan gambar
-                            </Button>
+                            <div className="grid grid-cols-2 gap-2">
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => handleShareImage()}
+                                >
+                                    <ImageDown />
+                                    Bagikan gambar
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={() => handleShareImage(true)}
+                                >
+                                    <ClipboardCopy />
+                                    Salin summary
+                                </Button>
+                            </div>
                             <p className="text-xs text-muted-foreground">
-                                Gambar dashboard dikirim bersama caption ringkas
-                                (juga disalin ke clipboard). Di HP langsung ke
-                                menu bagikan; di laptop gambar diunduh, tempel
-                                caption saat mengirim.
+                                Gambar dashboard dikirim bersama caption ringkas.
+                                Di HP langsung ke menu bagikan; di laptop gambar
+                                langsung diunduh. Salin summary
+                                hanya menyalin caption ringkasnya.
                             </p>
                             <p className="text-xs text-muted-foreground">
                                 Membuka wa.me dengan teks terisi. Anda yang
@@ -994,10 +1018,6 @@ export default function DailySummary({
                     </aside>
                 </div>
             </div>
-            <ShareImageDialog
-                payload={sharePayload}
-                onClose={() => setSharePayload(null)}
-            />
         </>
     );
 }

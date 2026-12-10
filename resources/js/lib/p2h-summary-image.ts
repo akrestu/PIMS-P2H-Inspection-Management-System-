@@ -1267,8 +1267,8 @@ function formatNum(v: number): string {
 /**
  * Bagikan gambar + caption ringkas lewat menu share (HP); WhatsApp memakai
  * `text` sebagai caption gambar. Bila share file tidak didukung (laptop),
- * mengembalikan `fallback` agar pemanggil menampilkan dialog salin gambar,
- * salin caption, dan buka WhatsApp. Saat share didukung, caption juga
+ * mengembalikan `fallback` agar pemanggil mengunduh gambar.
+ * Saat share didukung, caption juga
  * disalin ke clipboard karena sebagian aplikasi mengabaikan teks.
  */
 export async function shareSummaryImage(
@@ -1322,27 +1322,6 @@ export function downloadBlob(blob: Blob, filename: string) {
     a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** Salin gambar PNG ke clipboard (butuh HTTPS/localhost). */
-export async function copyImageToClipboard(blob: Blob): Promise<boolean> {
-    if (
-        !window.isSecureContext ||
-        !navigator.clipboard?.write ||
-        typeof ClipboardItem === 'undefined'
-    ) {
-        return false;
-    }
-
-    try {
-        await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob }),
-        ]);
-
-        return true;
-    } catch {
-        return false;
-    }
 }
 
 /** Salin teks; cadangan execCommand untuk halaman non-HTTPS. */
