@@ -19,6 +19,7 @@ use App\Http\Controllers\P2hSessionController;
 use App\Http\Controllers\PublicReportController;
 use App\Http\Controllers\Rental\RentalContractController;
 use App\Http\Controllers\Rental\RentalInvoiceController;
+use App\Http\Controllers\Rental\RentalPerformanceController;
 use App\Http\Controllers\Rental\RentalShiftController;
 use App\Http\Controllers\Rental\VendorController;
 use App\Http\Controllers\SiteController;
@@ -178,6 +179,7 @@ Route::middleware(['auth'])->group(function () {
             Route::delete('/contracts/{contract}', [RentalContractController::class, 'destroy'])->name('contracts.destroy');
             Route::get('/shifts', [RentalShiftController::class, 'index'])->name('shifts.index');
             Route::post('/shifts', [RentalShiftController::class, 'store'])->name('shifts.store');
+            Route::get('/performance', [RentalPerformanceController::class, 'index'])->name('performance.index');
             Route::get('/invoices', [RentalInvoiceController::class, 'index'])->name('invoices.index');
             Route::get('/invoices/pdf', [RentalInvoiceController::class, 'pdf'])->middleware('throttle:10,1')->name('invoices.pdf');
             Route::get('/invoices/excel', [RentalInvoiceController::class, 'excel'])->middleware('throttle:10,1')->name('invoices.excel');

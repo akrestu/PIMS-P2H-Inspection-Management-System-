@@ -97,7 +97,7 @@ final class RentalInvoice
     {
         $c = [
             'shift_kontrak' => 0, 'ready' => 0, 'bd' => 0, 'tidak_datang' => 0, 'belum_diisi' => 0,
-            'pengganti' => 0, 'terlambat' => 0, 'nilai_kontrak' => 0.0, 'potongan' => 0.0,
+            'pengganti' => 0, 'terlambat' => 0, 'jam_tercatat' => 0, 'nilai_kontrak' => 0.0, 'potongan' => 0.0,
             'belum_diisi_nilai' => 0.0, 'tagihan' => 0.0,
         ];
         $tarif = [];
@@ -136,6 +136,7 @@ final class RentalInvoice
                 }
 
                 $c['terlambat'] += $log->terlambat ? 1 : 0;
+                $c['jam_tercatat'] += $log->jam_datang ? 1 : 0;
             }
         }
 
@@ -161,7 +162,7 @@ final class RentalInvoice
     {
         $out = [];
 
-        foreach (['shift_kontrak', 'ready', 'bd', 'tidak_datang', 'belum_diisi', 'pengganti', 'terlambat'] as $k) {
+        foreach (['shift_kontrak', 'ready', 'bd', 'tidak_datang', 'belum_diisi', 'pengganti', 'terlambat', 'jam_tercatat'] as $k) {
             $out[$k] = (int) $rows->sum($k);
         }
 

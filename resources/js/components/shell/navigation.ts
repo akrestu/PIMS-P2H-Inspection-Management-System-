@@ -12,6 +12,7 @@ import {
     ClipboardPlus,
     FileSignature,
     FileText,
+    Gauge,
     History,
     House,
     LayoutGrid,
@@ -156,6 +157,11 @@ export function useShellNavigation() {
             href: '/rental/invoices',
             icon: Receipt,
         },
+        rentalPerformance: {
+            title: 'Kinerja vendor',
+            href: '/rental/performance',
+            icon: Gauge,
+        },
         rentalContracts: {
             title: 'Kontrak unit',
             href: '/rental/contracts',
@@ -213,6 +219,7 @@ export function useShellNavigation() {
                       items: [
                           item.rentalShifts,
                           item.rentalInvoices,
+                          item.rentalPerformance,
                           item.rentalContracts,
                           item.vendors,
                       ],
