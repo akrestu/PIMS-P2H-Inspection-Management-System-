@@ -1,9 +1,25 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { AlertTriangle, Bus, Car, Receipt } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import {
+    AlertTriangle,
+    Bus,
+    Car,
+    FileDown,
+    FileSpreadsheet,
+    Receipt,
+} from 'lucide-react';
+import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { KpiCard } from '@/components/pims/kpi';
 import { PageHeader } from '@/components/pims/page-header';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -167,7 +183,104 @@ function VendorInvoiceForm({
     );
 }
 
+const SIGNER_KEY = 'pims.rental.signers';
+
+type Signers = {
+    ttd1_nama: string;
+    ttd1_jabatan: string;
+    ttd2_nama: string;
+    ttd2_jabatan: string;
+};
+
+function readSigners(fallbackName: string): Signers {
+    const base = {
+        ttd1_nama: fallbackName,
+        ttd1_jabatan: 'Admin PIMS',
+        ttd2_nama: '',
+        ttd2_jabatan: 'HRGA Officer',
+    };
+
+    try {
+        return { ...base, ...JSON.parse(localStorage.getItem(SIGNER_KEY) ?? '{}') };
+    } catch {
+        return base;
+    }
+}
+
+function DownloadDialog({
+    open,
+    onOpenChange,
+    filters,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    filters: Props['filters'];
+}) {
+    const { auth } = usePage<{ auth: { user: { name: string } | null } }>().props;
+    const [s, setS] = useState<Signers>(() => readSigners(auth.user?.name ?? ''));
+
+    const set = (k: keyof Signers, v: string) => setS((p) => ({ ...p, [k]: v }));
+
+    const download = (format: 'pdf' | 'excel') => {
+        try {
+            localStorage.setItem(SIGNER_KEY, JSON.stringify(s));
+        } catch {
+            // penyimpanan diblokir: isian hanya berlaku sekali
+        }
+
+        const params = new URLSearchParams({
+            bulan: filters.bulan,
+            ...(filters.vendor_id ? { vendor_id: String(filters.vendor_id) } : {}),
+            ...s,
+        });
+        window.location.href = `/rental/invoices/${format}?${params.toString()}`;
+        onOpenChange(false);
+    };
+
+    const field = (k: keyof Signers, label: string) => (
+        <div className="grid gap-1.5">
+            <Label htmlFor={k}>{label}</Label>
+            <Input id={k} value={s[k]} onChange={(e) => set(k, e.target.value)} />
+        </div>
+    );
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Unduh laporan tagihan</DialogTitle>
+                    <DialogDescription>
+                        Berisi rekap tagihan, timesheet per shift, dan rincian
+                        kejadian. Isi penanda tangan laporan.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <fieldset className="grid gap-3">
+                        <legend className="mb-1 text-sm font-semibold">Dibuat oleh</legend>
+                        {field('ttd1_nama', 'Nama')}
+                        {field('ttd1_jabatan', 'Jabatan')}
+                    </fieldset>
+                    <fieldset className="grid gap-3">
+                        <legend className="mb-1 text-sm font-semibold">Diperiksa oleh</legend>
+                        {field('ttd2_nama', 'Nama')}
+                        {field('ttd2_jabatan', 'Jabatan')}
+                    </fieldset>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => download('excel')}>
+                        <FileSpreadsheet /> Excel
+                    </Button>
+                    <Button onClick={() => download('pdf')}>
+                        <FileDown /> PDF
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function RentalInvoices({ rekap, vendors, filters }: Props) {
+    const [downloadOpen, setDownloadOpen] = useState(false);
     const apply = (next: Partial<{ bulan: string; vendor_id: string }>) => {
         const params = {
             bulan: filters.bulan,
@@ -191,6 +304,19 @@ export default function RentalInvoices({ rekap, vendors, filters }: Props) {
                 <PageHeader
                     title="Rekap tagihan rental"
                     description={`${monthLabel(rekap.bulan)} · ${rekap.hari} hari · ${rekap.shift_per_bulan} shift · tarif per shift = tarif bulanan ÷ ${rekap.shift_per_bulan}`}
+                    actions={
+                        <Button
+                            onClick={() => setDownloadOpen(true)}
+                            disabled={rekap.vendors.length === 0}
+                        >
+                            <FileDown /> Unduh laporan
+                        </Button>
+                    }
+                />
+                <DownloadDialog
+                    open={downloadOpen}
+                    onOpenChange={setDownloadOpen}
+                    filters={filters}
                 />
 
                 <div className="flex flex-wrap items-center gap-3">

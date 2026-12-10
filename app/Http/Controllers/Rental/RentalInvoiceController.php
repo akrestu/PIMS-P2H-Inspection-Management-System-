@@ -2,13 +2,19 @@
 
 namespace App\Http\Controllers\Rental;
 
+use App\Exports\RentalInvoiceExport;
 use App\Http\Controllers\Controller;
 use App\Models\VendorInvoice;
 use App\Support\RentalInvoice;
+use App\Support\RentalReport;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /** Rekap tagihan rental bulanan & pencocokan dengan tagihan vendor. */
 class RentalInvoiceController extends Controller
@@ -26,6 +32,51 @@ class RentalInvoiceController extends Controller
             'vendors' => RentalInvoice::vendorOptions(),
             'filters' => ['bulan' => $bulan, 'vendor_id' => $data['vendor_id'] ?? null],
         ]);
+    }
+
+    /** Laporan PDF untuk finance (A4 landscape). */
+    public function pdf(Request $request): HttpResponse
+    {
+        [$bulan, $vendorId, $signers] = $this->reportParams($request);
+        $report = RentalReport::build($bulan, $vendorId, $signers);
+
+        return Pdf::loadView('pdf.rental_invoice_report', ['report' => $report])
+            ->setPaper('a4', 'landscape')
+            ->download("laporan-tagihan-rental-{$bulan}.pdf");
+    }
+
+    /** Laporan Excel: Rekap, Timesheet, Rincian. */
+    public function excel(Request $request): BinaryFileResponse
+    {
+        [$bulan, $vendorId, $signers] = $this->reportParams($request);
+
+        return Excel::download(
+            new RentalInvoiceExport(RentalReport::build($bulan, $vendorId, $signers)),
+            "laporan-tagihan-rental-{$bulan}.xlsx",
+        );
+    }
+
+    /** @return array{0: string, 1: ?int, 2: array<string, ?string>} */
+    private function reportParams(Request $request): array
+    {
+        $data = $request->validate([
+            'bulan' => ['required', 'date_format:Y-m'],
+            'vendor_id' => ['nullable', 'integer'],
+            'ttd1_nama' => ['nullable', 'string', 'max:100'],
+            'ttd1_jabatan' => ['nullable', 'string', 'max:100'],
+            'ttd2_nama' => ['nullable', 'string', 'max:100'],
+            'ttd2_jabatan' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        activity('rental')->causedBy($request->user())
+            ->withProperties($data)
+            ->log("Mengunduh laporan tagihan rental {$data['bulan']}");
+
+        return [
+            $data['bulan'],
+            isset($data['vendor_id']) ? (int) $data['vendor_id'] : null,
+            collect($data)->only(['ttd1_nama', 'ttd1_jabatan', 'ttd2_nama', 'ttd2_jabatan'])->filter()->all(),
+        ];
     }
 
     /** Simpan (atau hapus bila nominal kosong) tagihan vendor untuk satu bulan. */

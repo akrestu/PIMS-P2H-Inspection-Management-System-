@@ -179,6 +179,8 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/shifts', [RentalShiftController::class, 'index'])->name('shifts.index');
             Route::post('/shifts', [RentalShiftController::class, 'store'])->name('shifts.store');
             Route::get('/invoices', [RentalInvoiceController::class, 'index'])->name('invoices.index');
+            Route::get('/invoices/pdf', [RentalInvoiceController::class, 'pdf'])->middleware('throttle:10,1')->name('invoices.pdf');
+            Route::get('/invoices/excel', [RentalInvoiceController::class, 'excel'])->middleware('throttle:10,1')->name('invoices.excel');
             Route::post('/invoices/vendor', [RentalInvoiceController::class, 'saveVendorInvoice'])->name('invoices.vendor');
         });
 
