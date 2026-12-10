@@ -1289,7 +1289,9 @@ export async function shareSummaryImage(
 
     const file = new File([blob], filename, { type: 'image/png' });
 
-    if (navigator.canShare?.({ files: [file] })) {
+    // Menu bagikan hanya di HP/tablet; Windows/Mac juga punya share sheet,
+    // tapi di laptop gambar cukup diunduh.
+    if (isMobileDevice() && navigator.canShare?.({ files: [file] })) {
         if (caption) {
             await navigator.clipboard
                 ?.writeText(caption)
@@ -1312,6 +1314,24 @@ export async function shareSummaryImage(
 
     // Laptop/desktop: pemanggil menampilkan dialog salin & kirim
     return { status: 'fallback', blob, filename };
+}
+
+function isMobileDevice(): boolean {
+    const uaData = (navigator as Navigator & {
+        userAgentData?: { mobile?: boolean };
+    }).userAgentData;
+
+    if (uaData?.mobile) {
+        return true;
+    }
+
+    const ua = navigator.userAgent;
+
+    // iPadOS melaporkan diri sebagai Macintosh; bedakan lewat layar sentuh
+    return (
+        /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+        (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+    );
 }
 
 /** Unduh blob sebagai file. */
